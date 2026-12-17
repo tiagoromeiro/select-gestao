@@ -6,7 +6,7 @@
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body>
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas">
@@ -19,23 +19,33 @@
       <button class="ic" id="ant" aria-label="Período anterior">‹</button><h1 id="periodo" aria-live="polite"></h1><button class="ic" id="prox" aria-label="Próximo período">›</button></div>
     <section class="numeros" id="numeros" aria-label="Total da equipe"></section>
     <section class="equipe" id="equipe"></section>
+    <section><div class="tit"><h2 id="qtit"></h2><span class="mudo legq"><i class="q ok"></i> semana na meta <i class="q"></i> semana abaixo da meta. Clique no mês para ver os clientes.</span></div><div class="meses" id="meses"></div></section>
     <section id="retornos"></section>
     <section id="detalhes"><div class="tit"><h2>O que foi feito</h2><div class="campos"><select id="fv" aria-label="Filtrar por vendedor"></select><select id="fa" aria-label="Filtrar por atividade"></select><input id="fb" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente"></div></div>
-      <div class="rolar"><table class="ativ"><thead><tr><th>Data</th><th>Vendedor</th><th>Atividade</th><th>Cliente</th><th>Interesse</th><th>Resultado</th><th class="n">Valor</th><th>Próximo contato</th></tr></thead><tbody id="linhas"></tbody></table></div>
+      <div class="rolar"><table class="ativ"><thead><tr><th>Data</th><th>Vendedor</th><th>Atividade</th><th>Cliente</th><th>Tratativa</th><th class="n">Valor</th></tr></thead><tbody id="linhas"></tbody></table></div>
       <button class="bt leve" id="mais" style="margin-top:12px">Mostrar mais</button></section>
   </div>
 </main>
-<script src="config.js?v=4"></script><script src="comum.js?v=4"></script>
+<dialog id="dmes" aria-labelledby="dtit"><div class="tit"><h2 id="dtit"></h2><button class="bt leve" id="dfechar">Fechar</button></div><div id="dcorpo"></div></dialog>
+<script src="config.js?v=5"></script><script src="comum.js?v=5"></script>
 <script>
 let D, senha = null, aberto = true, modo = "semana", ref = hoje(), limite = 25, conta;
+/** O painel conta a partir de janeiro de 2027. Antes disso, abre na primeira semana cheia. */
+const INICIO = "2027-01-01", PRIMEIRA = deIso("2027-01-04");
+const base = () => hoje() > PRIMEIRA ? hoje() : PRIMEIRA;
+ref = base();
+const mesDe = (a, m) => [new Date(a, m, 1, 12), new Date(a, m + 1, 0, 12)];
 function faixa(m = modo, d = ref) {
   if (m === "semana") { const a = segunda(d); return [a, somar(a, 6)]; }
-  return [new Date(d.getFullYear(), d.getMonth(), 1, 12), new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)];
+  return mesDe(d.getFullYear(), d.getMonth());
 }
 const mover = (d, n) => modo === "semana" ? somar(d, 7 * n) : new Date(d.getFullYear(), d.getMonth() + n, 1, 12);
 const entre = ([a, b]) => { const x = iso(a), y = iso(b); return D.registros.filter(r => r.data >= x && r.data <= y); };
 /** Meta do mês = meta semanal ÷ 5 x dias de segunda a sexta do mês. */
-function meta(v, [a, b]) { if (modo === "semana") return v.meta; let n = 0; for (let d = a; d <= b; d = somar(d, 1)) if (d.getDay() % 6) n++; return Math.round(v.meta / 5 * n); }
+function metaMes(v, [a, b]) { let n = 0; for (let d = a; d <= b; d = somar(d, 1)) if (d.getDay() % 6) n++; return Math.round(v.meta / 5 * n); }
+const meta = (v, p) => modo === "semana" ? v.meta : metaMes(v, p);
+/** Semanas do mês: as que começam (segunda-feira) dentro dele. */
+function semanasDe([a, b]) { const r = []; let d = segunda(a); if (d < a && !(iso(a) === INICIO)) d = somar(d, 7); for (; d <= b; d = somar(d, 7)) if (iso(somar(d, 6)) >= iso(PRIMEIRA)) r.push([d, somar(d, 6)]); return r; }
 const contatos = rs => rs.filter(r => conta.has(r.atividade)).length;
 const quantos = (rs, a) => rs.filter(r => r.atividade === a).length;
 const nomeMes = d => { const s = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); return s[0].toUpperCase() + s.slice(1); };
@@ -43,24 +53,57 @@ const rotulo = ([a, b]) => modo === "semana" ? `${brCurto(a)} a ${b.toLocaleDate
 
 function cartaoVendedor(v, p, rs) {
   const meus = rs.filter(r => r.vendedor === v.nome), n = contatos(meus), m = meta(v, p), atual = iso(p[1]) >= iso(hoje());
-  const N = modo === "semana" ? 8 : 6, hist = [...Array(N)].map((_, i) => { const q = faixa(modo, mover(ref, i - N + 1)); return { q, n: contatos(entre(q).filter(r => r.vendedor === v.nome)), m: meta(v, q) }; });
+  const N = modo === "semana" ? 8 : 6, hist = [...Array(N)].map((_, i) => { const q = faixa(modo, mover(ref, i - N + 1)); return { q, n: contatos(entre(q).filter(r => r.vendedor === v.nome)), m: meta(v, q) }; }).filter(h => iso(h.q[1]) >= INICIO);
   const max = Math.max(m, ...hist.map(h => h.n), 1) * 1.08, ult = D.registros.filter(r => r.vendedor === v.nome).reduce((s, r) => r.data > s ? r.data : s, "");
-  const sit = n >= m ? "Meta batida." : atual ? `Faltam ${m - n} para a meta.` : `Ficou ${m - n} abaixo da meta.`;
+  const sit = iso(p[0]) > iso(hoje()) ? `Começa em ${br(iso(p[0]))}.` : n >= m ? "Meta batida." : atual ? `Faltam ${m - n} para a meta.` : `Ficou ${m - n} abaixo da meta.`;
   return `<article class="cartao vend"><header><h2>${esc(v.nome)}</h2><span class="mudo">${esc(v.setor)}</span></header>
   <div><p class="feito">${n} <small>de ${m} contatos</small></p><div class="barra" style="margin:12px 0 6px"><i style="width:${m ? Math.min(100, n / m * 100) : 0}%"></i></div><p class="mudo">${sit}</p></div>
   <dl>${D.atividades.map(a => `<dt>${esc(a.nome)}</dt><dd>${quantos(meus, a.nome)}</dd>`).join("")}</dl>
-  <div><div class="graf">${hist.map((h, i) => `<button type="button" class="col ${i === N - 1 ? "sel" : ""}" aria-label="${rotulo(h.q)}: ${h.n} contatos"><i style="height:${h.n / max * 100}%"></i><span>${rotulo(h.q)}: ${h.n}</span></button>`).join("")}<div class="meta" style="bottom:${m / max * 100}%"></div></div>
-  <div class="leg"><span>Contatos, ${N} ${modo === "semana" ? "semanas" : "meses"}</span><span>Tracejado: meta ${m}</span></div></div>
+  <div><div class="graf">${hist.map((h, i) => `<button type="button" class="col ${i === hist.length - 1 ? "sel" : ""}" aria-label="${rotulo(h.q)}: ${h.n} contatos"><i style="height:${h.n / max * 100}%"></i><span>${rotulo(h.q)}: ${h.n}</span></button>`).join("")}<div class="meta" style="bottom:${m / max * 100}%"></div></div>
+  <div class="leg"><span>Contatos por ${modo === "semana" ? "semana" : "mês"}</span><span>Tracejado: meta ${m}</span></div></div>
   <p class="mudo">${ult ? "Última atividade em " + br(ult) : "Nenhuma atividade registrada"}</p></article>`;
 }
 function desenhar() {
   const p = faixa(), rs = entre(p), v$ = rs.filter(r => r.atividade === "Venda fechada");
-  $("#periodo").textContent = rotulo(p); $("#prox").disabled = iso(p[1]) >= iso(hoje());
+  $("#periodo").textContent = rotulo(p); $("#prox").disabled = iso(p[1]) >= iso(base()); $("#ant").disabled = iso(p[0]) <= INICIO;
   const tm = D.vendedores.reduce((s, v) => s + meta(v, p), 0);
   $("#numeros").innerHTML = [["Contatos da equipe", `${contatos(rs)} de ${tm}`], ["Visitas", quantos(rs, "Visita")], ["Propostas", quantos(rs, "Proposta")], ["Vendas fechadas", v$.length], ...(aberto ? [] : [["Valor vendido", reais(v$.reduce((s, r) => s + r.valor, 0))]])].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
   $("#equipe").innerHTML = D.vendedores.map(v => cartaoVendedor(v, p, rs)).join("");
   if (!aberto) tabela();
+  quadro();
 }
+const NOMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+/** Quadro gerencial: cada mês com contatos, vendas, meta do mês e meta de cada semana por vendedor. */
+function quadro() {
+  const ano = ref.getFullYear(), h = iso(hoje());
+  $("#qtit").textContent = `${ano} mês a mês`;
+  $("#meses").innerHTML = NOMES.map((nome, m) => {
+    const p = mesDe(ano, m), rs = entre(p), comecou = iso(p[0]) <= h, sem = semanasDe(p), vendas = quantos(rs, "Venda fechada");
+    const eq = D.vendedores.map(v => ({ v, n: contatos(rs.filter(r => r.vendedor === v.nome)), m: metaMes(v, p), s: sem.map(q => ({ q, ok: contatos(entre(q).filter(r => r.vendedor === v.nome)) >= v.meta, veio: iso(q[1]) < h })) }));
+    const n = contatos(rs), tm = eq.reduce((s, x) => s + x.m, 0), bateram = eq.filter(x => x.n >= x.m).length;
+    return `<button type="button" class="mesc ${comecou ? "" : "futuro"}" data-mes="${m}"><span class="mt"><b>${nome}</b><span>${comecou ? `${bateram} de ${eq.length} na meta` : ""}</span></span>
+      <span class="mn"><span><b>${n}</b> de ${tm} contatos</span><span><b>${vendas}</b> ${vendas === 1 ? "venda" : "vendas"}</span></span><span class="barra"><i style="width:${tm ? Math.min(100, n / tm * 100) : 0}%"></i></span>
+      ${eq.map(x => `<span class="mv"><span>${esc(x.v.nome)}</span><span class="qs">${x.s.map(k => `<i class="q ${k.ok ? "ok" : k.veio ? "" : "fut"}"></i>`).join("")}<span class="so">${x.s.filter(k => k.ok).length} de ${x.s.length} semanas na meta</span></span><span class="${comecou && x.n >= x.m ? "ok" : ""}">${x.n} de ${x.m}</span></span>`).join("")}</button>`;
+  }).join("");
+}
+let mesAberto = null;
+/** Detalhe do mês: cliente, quem fez o contato e a tratativa. Os nomes só aparecem para a Diretoria. */
+function abrirMes(m) {
+  mesAberto = m; const p = mesDe(ref.getFullYear(), m), rs = entre(p).sort((a, b) => b.data.localeCompare(a.data)), v$ = quantos(rs, "Venda fechada");
+  $("#dtit").textContent = `${NOMES[m]} de ${ref.getFullYear()}: ${contatos(rs)} contatos, ${v$} ${v$ === 1 ? "venda" : "vendas"}`;
+  if (aberto) $("#dcorpo").innerHTML = '<p>Os nomes dos clientes e as tratativas aparecem para a Diretoria.</p><button class="bt" id="dentrar" style="margin-top:14px">Entrar como Diretoria</button>';
+  else {
+    $("#dcorpo").innerHTML = `<div class="tit"><div class="campos"><select id="dv" aria-label="Filtrar por vendedor"><option value="">Todos os vendedores</option>${D.vendedores.map(v => `<option>${esc(v.nome)}</option>`).join("")}</select></div></div><div class="rolar"><table class="ativ"><thead><tr><th>Data</th><th>Cliente</th><th>Quem fez</th><th>Contato</th><th>Tratativa</th><th class="n">Valor</th></tr></thead><tbody id="dl"></tbody></table></div>`;
+    const ver = () => { const l = rs.filter(r => !$("#dv").value || r.vendedor === $("#dv").value); $("#dl").innerHTML = l.map(r => `<tr><td class="nb">${br(r.data)}</td><td><b>${esc(r.cliente)}</b>${r.cidade ? `<br><span class="mudo">${esc(r.cidade)}</span>` : ""}</td><td>${esc(r.vendedor)}</td><td>${esc(r.atividade)}</td><td>${tratativa(r)}</td><td class="n">${r.valor ? reais(r.valor) : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="vazio">Nenhum registro neste mês.</td></tr>'; };
+    $("#dv").onchange = ver; ver();
+  }
+  if (!$("#dmes").open) $("#dmes").showModal();
+}
+const tratativa = r => [r.obs && esc(r.obs), (r.resultado || r.interesse) && `<span class="mudo">${[r.resultado, r.interesse].filter(Boolean).map(esc).join(", ")}</span>`, r.proximo && `<span class="mudo">Retornar em ${br(r.proximo)}</span>`].filter(Boolean).join("<br>");
+$("#meses").onclick = e => { const b = e.target.closest("[data-mes]"); if (b) abrirMes(Number(b.dataset.mes)); };
+$("#dfechar").onclick = () => $("#dmes").close();
+$("#dmes").onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); if (e.target.id === "dentrar") { $("#dmes").close(); pedirMes = mesAberto; $("#entrar").click(); } };
+let pedirMes = null;
 function retornos() {
   const h = iso(hoje()), ate = iso(somar(hoje(), 7)), chave = r => r.vendedor + "|" + r.cliente.trim().toLowerCase(), ult = {};
   D.registros.forEach(r => { const k = chave(r); if (!ult[k] || r.data > ult[k]) ult[k] = r.data; });
@@ -70,13 +113,14 @@ function retornos() {
 function tabela() {
   const b = $("#fb").value.trim().toLowerCase(), v = $("#fv").value, a = $("#fa").value;
   const l = entre(faixa()).filter(r => (!v || r.vendedor === v) && (!a || r.atividade === a) && (!b || r.cliente.toLowerCase().includes(b))).sort((x, y) => y.data.localeCompare(x.data));
-  $("#linhas").innerHTML = l.slice(0, limite).map(r => `<tr><td class="nb">${br(r.data)}</td><td>${esc(r.vendedor)}</td><td>${esc(r.atividade)}</td><td><b>${esc(r.cliente)}</b>${r.cidade ? `<br><span class="mudo">${esc(r.cidade)}</span>` : ""}${r.obs ? `<br>${esc(r.obs)}` : ""}</td><td>${esc(r.interesse)}</td><td>${esc(r.resultado)}</td><td class="n">${r.valor ? reais(r.valor) : ""}</td><td class="nb"${r.proximo ? ' data-r="Próximo contato"' : ""}>${br(r.proximo)}</td></tr>`).join("") || '<tr><td colspan="8" class="vazio">Nenhuma atividade neste período.</td></tr>';
+  $("#linhas").innerHTML = l.slice(0, limite).map(r => `<tr><td class="nb">${br(r.data)}</td><td>${esc(r.vendedor)}</td><td>${esc(r.atividade)}</td><td><b>${esc(r.cliente)}</b>${r.cidade ? `<br><span class="mudo">${esc(r.cidade)}</span>` : ""}</td><td>${tratativa(r)}</td><td class="n">${r.valor ? reais(r.valor) : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="vazio">Nenhuma atividade neste período.</td></tr>';
   $("#mais").hidden = l.length <= limite;
 }
 async function abrir(s) {
   if (s) { D = await api("painel", { senha: s }); guardar.por("select-painel", s, sessionStorage); }
   else { D = await api("equipe"); D.registros = D.contagem.flatMap(([vendedor, data, atividade, n]) => Array.from({ length: n }, () => ({ vendedor, data, atividade }))); }
   senha = s; aberto = !s;
+  D.registros = D.registros.filter(r => r.data >= INICIO);
   conta = new Set(D.atividades.filter(a => a.contato).map(a => a.nome));
   $("#entrada").hidden = true; $("#menu").hidden = false; $("#falha").hidden = true;
   const op = (t, l) => `<option value="">${t}</option>` + l.map(x => `<option>${esc(x)}</option>`).join("");
@@ -86,7 +130,7 @@ async function abrir(s) {
 }
 $("#modo").onclick = e => { if (!e.target.dataset.m) return; modo = e.target.dataset.m; limite = 25; document.querySelectorAll("#modo button").forEach(b => b.setAttribute("aria-pressed", b === e.target)); desenhar(); };
 $("#ant").onclick = () => { ref = mover(ref, -1); limite = 25; desenhar(); };
-$("#prox").onclick = () => { ref = mover(ref, 1); if (ref > hoje()) ref = hoje(); limite = 25; desenhar(); };
+$("#prox").onclick = () => { ref = mover(ref, 1); if (ref > base()) ref = base(); limite = 25; desenhar(); };
 ["fv", "fa", "fb"].forEach(i => $("#" + i).addEventListener("input", () => { limite = 25; tabela(); }));
 $("#mais").onclick = () => { limite += 50; tabela(); };
 /** Os dados são relidos ao voltar para a página e a cada 10 minutos. */
@@ -99,8 +143,8 @@ async function reler() {
 document.addEventListener("visibilitychange", reler); setInterval(reler, 600000);
 $("#sair").onclick = () => { guardar.por("select-painel", null, sessionStorage); location.reload(); };
 $("#entrar").onclick = () => { $("#entrada").hidden = false; $("#vendedores").hidden = $("#menu").hidden = true; $("#entrada").senha.focus(); };
-$("#voltar").onclick = () => { $("#entrada").hidden = true; if (D) $("#menu").hidden = $("#vendedores").hidden = false; else location.reload(); };
-$("#entrada").addEventListener("submit", async e => { e.preventDefault(); const f = e.target, b = $("button", f), m = $(".erro", f); b.disabled = true; m.textContent = ""; try { await abrir(f.senha.value); } catch (x) { m.textContent = x.message; } b.disabled = false; });
+$("#voltar").onclick = () => { pedirMes = null; $("#entrada").hidden = true; if (D) $("#menu").hidden = $("#vendedores").hidden = false; else location.reload(); };
+$("#entrada").addEventListener("submit", async e => { e.preventDefault(); const f = e.target, b = $("button", f), m = $(".erro", f); b.disabled = true; m.textContent = ""; try { await abrir(f.senha.value); if (pedirMes !== null) { abrirMes(pedirMes); pedirMes = null; } } catch (x) { m.textContent = x.message; } b.disabled = false; });
 (async () => {
   const s = guardar.ler("select-painel", sessionStorage);
   if (s) try { return await abrir(s); } catch { guardar.por("select-painel", null, sessionStorage); }

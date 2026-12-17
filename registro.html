@@ -6,7 +6,7 @@
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body class="form">
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas"><div class="fim"><span id="quem" class="mudo"></span><button class="bt leve" id="sair" hidden>Sair</button></div></div></header>
@@ -18,6 +18,7 @@
     <p class="erro" role="alert"></p><button class="bt">Entrar</button>
   </form>
   <div id="app" hidden style="display:grid;gap:24px">
+    <p class="aviso" id="teste" hidden>Fase de teste: o painel conta os registros a partir de 01/01/2027.</p>
     <section class="cartao" id="meta"></section>
     <form class="cartao" id="novo" autocomplete="off">
       <h1>Nova atividade</h1>
@@ -28,13 +29,13 @@
       <label id="lvalor" hidden>Valor (R$)<input name="valor" inputmode="decimal" placeholder="Ex.: 85.000,00"></label>
       <fieldset><legend>Resultado</legend><div class="fichas" id="resultados"></div></fieldset>
       <label>Próximo contato<input type="date" name="proximo"></label>
-      <label>Observação<textarea name="obs" rows="3" maxlength="600"></textarea></label>
+      <label>Qual foi a tratativa?<textarea name="obs" rows="3" maxlength="600" required placeholder="Ex.: pediu preço do trator e vai falar com o sócio"></textarea></label>
       <p id="msg" role="status"></p><button class="bt">Salvar atividade</button>
     </form>
     <section class="cartao"><h2>Sua semana</h2><ul class="lista" id="lista"></ul></section>
   </div>
 </main>
-<script src="config.js?v=4"></script><script src="comum.js?v=4"></script>
+<script src="config.js?v=5"></script><script src="comum.js?v=5"></script>
 <script>
 let eu, acesso, idAtual;
 const novoId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
@@ -49,7 +50,7 @@ async function entrar(v, pin) {
   ent.hidden = true; $("#app").hidden = false; $("#sair").hidden = false; $("#quem").textContent = eu.nome;
   $("#atividades").innerHTML = fichas("atividade", eu.atividades.map(a => a.nome), true);
   $("#resultados").innerHTML = fichas("resultado", eu.resultados);
-  f.data.value = f.data.max = iso(hoje()); idAtual = novoId(); mostrar();
+  f.data.value = f.data.max = iso(hoje()); idAtual = novoId(); $("#teste").hidden = iso(hoje()) >= "2027-01-01"; mostrar();
 }
 function mostrar() {
   const ini = iso(segunda(hoje())), conta = new Set(eu.atividades.filter(a => a.contato).map(a => a.nome));
