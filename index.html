@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Painel de gestão | Select</title>
+<link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas">
+  <div class="fim" id="menu" hidden><div class="seg" id="abas"><button data-aba="vendedores" aria-pressed="true">Vendedores</button><button data-aba="financeiro" aria-pressed="false">Financeiro</button></div>
+  <button class="bt leve" id="atualizar">Atualizar</button><button class="bt leve" id="sair">Sair</button></div></div></header>
+<main>
+  <form class="cartao porta" id="entrada" hidden><h1>Painel de gestão</h1><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bt">Abrir painel</button></form>
+  <p class="aviso" id="falha" role="alert" hidden></p>
+  <div id="vendedores" hidden style="display:grid;gap:28px">
+    <div class="filtros"><div class="seg" id="modo"><button data-m="semana" aria-pressed="true">Semana</button><button data-m="mes" aria-pressed="false">Mês</button></div>
+      <button class="ic" id="ant" aria-label="Período anterior">‹</button><h1 id="periodo" aria-live="polite"></h1><button class="ic" id="prox" aria-label="Próximo período">›</button></div>
+    <section class="numeros" id="numeros" aria-label="Total da equipe"></section>
+    <section class="equipe" id="equipe"></section>
+    <section id="retornos"></section>
+    <section><div class="tit"><h2>O que foi feito</h2><div class="campos"><select id="fv" aria-label="Filtrar por vendedor"></select><select id="fa" aria-label="Filtrar por atividade"></select><input id="fb" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente"></div></div>
+      <div class="rolar"><table class="ativ"><thead><tr><th>Data</th><th>Vendedor</th><th>Atividade</th><th>Cliente</th><th>Interesse</th><th>Resultado</th><th class="n">Valor</th><th>Próximo contato</th></tr></thead><tbody id="linhas"></tbody></table></div>
+      <button class="bt leve" id="mais" style="margin-top:12px">Mostrar mais</button></section>
+  </div>
+  <section id="financeiro" hidden></section>
+</main>
+<script src="config.js"></script><script src="comum.js"></script>
+<script>
+let D, senha, modo = "semana", ref = hoje(), limite = 25, conta;
+function faixa(m = modo, d = ref) {
+  if (m === "semana") { const a = segunda(d); return [a, somar(a, 6)]; }
+  return [new Date(d.getFullYear(), d.getMonth(), 1, 12), new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)];
+}
+const mover = (d, n) => modo === "semana" ? somar(d, 7 * n) : new Date(d.getFullYear(), d.getMonth() + n, 1, 12);
+const entre = ([a, b]) => { const x = iso(a), y = iso(b); return D.registros.filter(r => r.data >= x && r.data <= y); };
+/** Meta do mês = meta semanal ÷ 5 x dias de segunda a sexta do mês. */
+function meta(v, [a, b]) { if (modo === "semana") return v.meta; let n = 0; for (let d = a; d <= b; d = somar(d, 1)) if (d.getDay() % 6) n++; return Math.round(v.meta / 5 * n); }
+const contatos = rs => rs.filter(r => conta.has(r.atividade)).length;
+const quantos = (rs, a) => rs.filter(r => r.atividade === a).length;
+const nomeMes = d => { const s = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); return s[0].toUpperCase() + s.slice(1); };
+const rotulo = ([a, b]) => modo === "semana" ? `${brCurto(a)} a ${b.toLocaleDateString("pt-BR")}` : nomeMes(a);
+
+function cartaoVendedor(v, p, rs) {
+  const meus = rs.filter(r => r.vendedor === v.nome), n = contatos(meus), m = meta(v, p), atual = iso(p[1]) >= iso(hoje());
+  const N = modo === "semana" ? 8 : 6, hist = [...Array(N)].map((_, i) => { const q = faixa(modo, mover(ref, i - N + 1)); return { q, n: contatos(entre(q).filter(r => r.vendedor === v.nome)), m: meta(v, q) }; });
+  const max = Math.max(m, ...hist.map(h => h.n), 1) * 1.08, ult = D.registros.filter(r => r.vendedor === v.nome).reduce((s, r) => r.data > s ? r.data : s, "");
+  const sit = n >= m ? "Meta batida." : atual ? `Faltam ${m - n} para a meta.` : `Ficou ${m - n} abaixo da meta.`;
+  return `<article class="cartao vend"><header><h2>${esc(v.nome)}</h2><span class="mudo">${esc(v.setor)}</span></header>
+  <div><p class="feito">${n} <small>de ${m} contatos</small></p><div class="barra" style="margin:12px 0 6px"><i style="width:${m ? Math.min(100, n / m * 100) : 0}%"></i></div><p class="mudo">${sit}</p></div>
+  <dl>${D.atividades.map(a => `<dt>${esc(a.nome)}</dt><dd>${quantos(meus, a.nome)}</dd>`).join("")}</dl>
+  <div><div class="graf">${hist.map((h, i) => `<button type="button" class="col ${i === N - 1 ? "sel" : ""}" aria-label="${rotulo(h.q)}: ${h.n} contatos"><i style="height:${h.n / max * 100}%"></i><span>${rotulo(h.q)}: ${h.n}</span></button>`).join("")}<div class="meta" style="bottom:${m / max * 100}%"></div></div>
+  <div class="leg"><span>Contatos, ${N} ${modo === "semana" ? "semanas" : "meses"}</span><span>Tracejado: meta ${m}</span></div></div>
+  <p class="mudo">${ult ? "Última atividade em " + br(ult) : "Nenhuma atividade registrada"}</p></article>`;
+}
+function desenhar() {
+  const p = faixa(), rs = entre(p), v$ = rs.filter(r => r.atividade === "Venda fechada");
+  $("#periodo").textContent = rotulo(p); $("#prox").disabled = iso(p[1]) >= iso(hoje());
+  const tm = D.vendedores.reduce((s, v) => s + meta(v, p), 0);
+  $("#numeros").innerHTML = [["Contatos da equipe", `${contatos(rs)} de ${tm}`], ["Visitas", quantos(rs, "Visita")], ["Propostas", quantos(rs, "Proposta")], ["Vendas fechadas", v$.length], ["Valor vendido", reais(v$.reduce((s, r) => s + r.valor, 0))]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
+  $("#equipe").innerHTML = D.vendedores.map(v => cartaoVendedor(v, p, rs)).join("");
+  tabela();
+}
+function retornos() {
+  const h = iso(hoje()), ate = iso(somar(hoje(), 7)), chave = r => r.vendedor + "|" + r.cliente.trim().toLowerCase(), ult = {};
+  D.registros.forEach(r => { const k = chave(r); if (!ult[k] || r.data > ult[k]) ult[k] = r.data; });
+  const l = D.registros.filter(r => r.proximo && r.proximo <= ate && ult[chave(r)] === r.data).sort((a, b) => a.proximo.localeCompare(b.proximo));
+  $("#retornos").innerHTML = `<div class="tit"><h2>Retornos atrasados e dos próximos 7 dias</h2></div>` + (l.length ? `<div class="rolar" style="max-height:330px"><table><thead><tr><th>Retornar em</th><th>Vendedor</th><th>Cliente</th><th>Interesse</th></tr></thead><tbody>${l.map(r => `<tr><td class="nb ${r.proximo < h ? "atras" : ""}">${br(r.proximo)}${r.proximo < h ? " (atrasado)" : ""}</td><td>${esc(r.vendedor)}</td><td>${esc(r.cliente)}</td><td>${esc(r.interesse)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="cartao mudo">Nenhum retorno em aberto.</p>');
+}
+function tabela() {
+  const b = $("#fb").value.trim().toLowerCase(), v = $("#fv").value, a = $("#fa").value;
+  const l = entre(faixa()).filter(r => (!v || r.vendedor === v) && (!a || r.atividade === a) && (!b || r.cliente.toLowerCase().includes(b))).sort((x, y) => y.data.localeCompare(x.data));
+  $("#linhas").innerHTML = l.slice(0, limite).map(r => `<tr><td class="nb">${br(r.data)}</td><td>${esc(r.vendedor)}</td><td>${esc(r.atividade)}</td><td><b>${esc(r.cliente)}</b>${r.cidade ? `<br><span class="mudo">${esc(r.cidade)}</span>` : ""}${r.obs ? `<br>${esc(r.obs)}` : ""}</td><td>${esc(r.interesse)}</td><td>${esc(r.resultado)}</td><td class="n">${r.valor ? reais(r.valor) : ""}</td><td class="nb"${r.proximo ? ' data-r="Próximo contato"' : ""}>${br(r.proximo)}</td></tr>`).join("") || '<tr><td colspan="8" class="vazio">Nenhuma atividade neste período.</td></tr>';
+  $("#mais").hidden = l.length <= limite;
+}
+function financeiro() {
+  const F = D.financeiro, M = "Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez Total".split(" ");
+  const c = v => `<td class="n ${v < -.5 ? "neg" : ""}">${Math.abs(v) < .5 ? "-" : Math.round(v).toLocaleString("pt-BR")}</td>`;
+  $("#financeiro").innerHTML = F.aviso ? `<p class="aviso">${esc(F.aviso)}</p>` : `<div class="tit"><h1>Financeiro ${esc(F.ano)}</h1><span class="mudo">Valores em reais, direto do Controle Financeiro</span></div><div class="rolar"><table class="fin"><thead><tr><th>Resumo por mês</th>${M.map(m => `<th class="n">${m}</th>`).join("")}</tr></thead><tbody>${F.linhas.map(l => `<tr class="${/^(TIPO:|PENDENTES|ACUMULADO)/.test(l.id) ? "" : "forte"}"><th scope="row">${esc(l.nome)}</th>${l.valores.map(c).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+async function abrir(s) {
+  D = await api("painel", { senha: s }); senha = s; guardar.por("select-painel", s, sessionStorage);
+  conta = new Set(D.atividades.filter(a => a.contato).map(a => a.nome));
+  $("#entrada").hidden = true; $("#menu").hidden = false; $("#falha").hidden = true;
+  const op = (t, l) => `<option value="">${t}</option>` + l.map(x => `<option>${esc(x)}</option>`).join("");
+  $("#fv").innerHTML = op("Todos os vendedores", D.vendedores.map(v => v.nome)); $("#fa").innerHTML = op("Todas as atividades", D.atividades.map(a => a.nome));
+  $("#sair").hidden = DEMO; desenhar(); retornos(); financeiro(); aba($("#abas [aria-pressed=true]").dataset.aba);
+}
+function aba(n) { document.querySelectorAll("#abas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.aba === n)); $("#vendedores").hidden = n !== "vendedores"; $("#financeiro").hidden = n !== "financeiro"; }
+$("#abas").onclick = e => e.target.dataset.aba && aba(e.target.dataset.aba);
+$("#modo").onclick = e => { if (!e.target.dataset.m) return; modo = e.target.dataset.m; limite = 25; document.querySelectorAll("#modo button").forEach(b => b.setAttribute("aria-pressed", b === e.target)); desenhar(); };
+$("#ant").onclick = () => { ref = mover(ref, -1); limite = 25; desenhar(); };
+$("#prox").onclick = () => { ref = mover(ref, 1); if (ref > hoje()) ref = hoje(); limite = 25; desenhar(); };
+["fv", "fa", "fb"].forEach(i => $("#" + i).addEventListener("input", () => { limite = 25; tabela(); }));
+$("#mais").onclick = () => { limite += 50; tabela(); };
+$("#atualizar").onclick = async e => { e.target.disabled = true; try { await abrir(senha); } catch (x) { $("#falha").textContent = x.message; $("#falha").hidden = false; } e.target.disabled = false; };
+$("#sair").onclick = () => { guardar.por("select-painel", null, sessionStorage); location.reload(); };
+$("#entrada").addEventListener("submit", async e => { e.preventDefault(); const f = e.target, b = $("button", f), m = $(".erro", f); b.disabled = true; m.textContent = ""; try { await abrir(f.senha.value); } catch (x) { m.textContent = x.message; } b.disabled = false; });
+(async () => {
+  const s = DEMO ? "demo" : guardar.ler("select-painel", sessionStorage);
+  if (s) try { return await abrir(s); } catch (x) { $(".erro", $("#entrada")).textContent = x.message; }
+  $("#entrada").hidden = false;
+})();
+</script>
+</body></html>
