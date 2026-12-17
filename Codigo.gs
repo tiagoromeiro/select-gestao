@@ -30,8 +30,7 @@ const CADASTRO_SAIDAS = {
 };
 const CADASTRO_CONTROLE = {
   'Origem da Receita': ['Agro Diesel', 'Consignado', 'Da loja', 'Intermédio', 'NewAgro', 'NM', 'Sementes Pratas', 'WS', 'Investidor', 'Resgate Aplicação', 'Chamada de capital', 'Outros'],
-  'Investimentos': ['Compra de máquinas', 'Renda Fixa', 'Poupança'],
-  'Pago por': ['Select', 'Carlinhos']
+  'Investimentos': ['Compra de máquinas', 'Renda Fixa', 'Poupança']
 };
 
 /* ------------------------------------------------------------------ Instalação */
@@ -95,7 +94,6 @@ function regraData_() {
   return SpreadsheetApp.newDataValidation().requireDate().setHelpText('Digite a data assim: 15/01/2027').setAllowInvalid(false).build();
 }
 /** Coluna calculada, escrita só no cabeçalho: ninguém apaga a fórmula ao lançar ou ordenar. */
-function colunaNumero_(ref) { return '=ARRAYFORMULA(IF(ROW(' + ref + '4:' + ref + ')=4;"Nº";IF(' + ref + '4:' + ref + '="";"";ROW(' + ref + '4:' + ref + ')-4)))'; }
 function colunaMes_(ref) { return '=ARRAYFORMULA(IF(ROW(' + ref + '4:' + ref + ')=4;"Mês";IF(ISNUMBER(' + ref + '4:' + ref + ');TEXT(' + ref + '4:' + ref + ';"mmmm");"")))'; }
 
 function gravarCadastro_(aba, cadastro, aviso) {
@@ -137,23 +135,57 @@ function criarSaidas_() {
 function montarLancamentos_(aba, titulo, tipos, comMaquina) {
   const n = 3000;
   garantirLinhas_(aba, n);
-  const colunas = [['Nº', 50], ['Valor R$', 110], ['Origem', 100], ['Tipo de Gasto', 160], ['Detalhamento', 220], ['Forma', 90], ['Data', 100], ['NF', 110], ['Mês', 95], ['Observação', 380]];
+  const colunas = [['Valor R$', 110], ['Tipo de Gasto', 160], ['Detalhamento', 220], ['Forma', 90], ['Data', 100], ['NF', 110], ['Mês', 95], ['Observação', 380]];
   if (comMaquina) colunas.push(['Despesa', 240]);
-  cabecalho_(aba, titulo, 'Nº e Mês são automáticos. Comece pelo Valor e escolha o Tipo antes do Detalhamento.', colunas);
-  aba.getRange('A4').setFormula(colunaNumero_('B'));
-  aba.getRange('I4').setFormula(colunaMes_('G'));
+  cabecalho_(aba, titulo, '', colunas);
+  aba.hideRows(3);
+  aba.getRange('G4').setFormula(colunaMes_('E'));
   const q = n - L0 + 1;
-  aba.getRange(L0, 2, q, 1).setNumberFormat('#,##0.00').setDataValidation(regraValor_('B5'));
-  aba.getRange(L0, 3, q, 1).setDataValidation(lista_(CADASTRO_CONTROLE['Pago por'], false));
-  aba.getRange(L0, 4, q, 1).setDataValidation(lista_(tipos, true));
-  if (!comMaquina) aba.getRange(L0, 5, q, 1).setDataValidation(lista_(CADASTRO_SAIDAS[PECAS], false));
-  aba.getRange(L0, 6, q, 1).setDataValidation(lista_(['PIX', 'Boleto', 'Débito'], true));
-  aba.getRange(L0, 7, q, 1).setNumberFormat(DATA).setDataValidation(regraData_());
-  aba.getRange(L0, 8, q, 1).setDataValidation(lista_(['Sim', 'Não', 'Não se Aplica'], true));
-  aba.getRange(L0, 1, q, 1).setFontColor('#888888').setHorizontalAlignment('center');
-  aba.getRange(L0, 9, q, 1).setFontColor('#888888');
+  aba.getRange(L0, 1, q, 1).setNumberFormat('#,##0.00').setDataValidation(regraValor_('A5'));
+  aba.getRange(L0, 2, q, 1).setDataValidation(lista_(tipos, true));
+  aba.getRange(L0, 3, q, 1).setDataValidation(comMaquina ? semTipo_() : lista_(CADASTRO_SAIDAS[PECAS], true));
+  aba.getRange(L0, 4, q, 1).setDataValidation(lista_(['PIX', 'Boleto', 'Débito'], true));
+  aba.getRange(L0, 5, q, 1).setNumberFormat(DATA).setDataValidation(regraData_());
+  aba.getRange(L0, 6, q, 1).setDataValidation(lista_(['Sim', 'Não', 'Não se Aplica'], true));
+  aba.getRange(L0, 7, q, 1).setFontColor('#888888');
   aba.getRange(4, 1, n - 3, colunas.length).createFilter();
-  aba.getRange('A1:K4').protect().setWarningOnly(true).setDescription('Cabeçalho com fórmulas');
+  aba.getRange('A1:I4').protect().setWarningOnly(true).setDescription('Cabeçalho com fórmulas');
+}
+/** Sem o tipo escolhido ainda não há lista: a célula recusa texto digitado. */
+function semTipo_() {
+  return SpreadsheetApp.newDataValidation().requireFormulaSatisfied('=FALSE').setHelpText('Escolha primeiro o Tipo de Gasto. Depois selecione o detalhamento na lista.').setAllowInvalid(false).build();
+}
+/** Em cada linha, a lista de detalhamento mostra só as opções do tipo escolhido. */
+function aplicarDetalhes_(aba, l1, l2, cad) {
+  if (l2 < l1) return;
+  const tipos = aba.getRange(l1, 2, l2 - l1 + 1, 1).getValues();
+  aba.getRange(l1, 3, l2 - l1 + 1, 1).setDataValidations(tipos.map(function (t) { return [cad[t[0]] ? lista_(cad[t[0]], true) : semTipo_()]; }));
+}
+
+/** Retira Nº e Origem das planilhas já criadas, sem perder lançamentos. Pode ser executada mais de uma vez. */
+function retirarNumeroEOrigem() {
+  const p = PropertiesService.getScriptProperties(), s = SpreadsheetApp.openById(p.getProperty('SAIDAS')), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
+  const cad = lerCadastro_(s);
+  [['Despesas', 'DESPESAS / SAÍDAS DE DINHEIRO', true], ['Loja de Peças', 'LOJA DE PEÇAS / SAÍDAS DE DINHEIRO', false]].forEach(function (x) {
+    const aba = s.getSheetByName(x[0]);
+    if (aba.getRange('A4').getValue() !== 'Nº') return;
+    if (aba.getFilter()) aba.getFilter().remove();
+    aba.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(function (q) { q.remove(); });
+    aba.deleteColumn(3);
+    aba.deleteColumn(1);
+    montarLancamentos_(aba, x[1], x[2] ? Object.keys(cad).filter(function (t) { return t !== PECAS; }) : [PECAS], x[2]);
+    if (x[2]) aplicarDetalhes_(aba, L0, ultimaComTipo_(aba), cad);
+  });
+  const cc = c.getSheetByName('Cadastro'), col = cc.getRange(4, 1, 1, cc.getLastColumn()).getValues()[0].indexOf('Pago por');
+  if (col >= 0) cc.deleteColumn(col + 1);
+  espelharSaidas_(c, s.getId());
+  desenharResumoSaidas_(s);
+  desenharResumoControle_(c, cad);
+}
+function ultimaComTipo_(aba) {
+  const v = aba.getRange(L0, 2, aba.getMaxRows() - L0 + 1, 1).getValues();
+  for (let i = v.length - 1; i >= 0; i--) if (v[i][0]) return L0 + i;
+  return 0;
 }
 
 /** Ao escolher o tipo, mostra só os detalhamentos dele. Ao mexer no Cadastro, refaz os resumos. */
@@ -164,8 +196,9 @@ function aoEditarSaidas(e) {
     trava.waitLock(30000);
     try {
       desenharResumoSaidas_(ss);
-      ss.getSheetByName('Loja de Peças').getRange(L0, 5, ss.getSheetByName('Loja de Peças').getMaxRows() - L0 + 1, 1)
-        .setDataValidation(lista_(lerCadastro_(ss)[PECAS], false));
+      const pecas = ss.getSheetByName('Loja de Peças'), desp = ss.getSheetByName('Despesas'), cadastro = lerCadastro_(ss);
+      pecas.getRange(L0, 3, pecas.getMaxRows() - L0 + 1, 1).setDataValidation(lista_(cadastro[PECAS], true));
+      aplicarDetalhes_(desp, L0, ultimaComTipo_(desp), cadastro);
       const id = PropertiesService.getScriptProperties().getProperty('CONTROLE');
       if (id) desenharResumoControle_(SpreadsheetApp.openById(id), lerCadastro_(ss));
     } finally { trava.releaseLock(); }
@@ -173,14 +206,15 @@ function aoEditarSaidas(e) {
   }
   if (nome !== 'Despesas') return;
   const c1 = e.range.getColumn(), c2 = c1 + e.range.getNumColumns() - 1;
-  if (c1 > 4 || c2 < 4) return;
+  if (c1 > 2 || c2 < 2) return;
   const l1 = Math.max(L0, e.range.getRow()), l2 = e.range.getRow() + e.range.getNumRows() - 1;
   if (l2 < l1) return;
-  const cad = lerCadastro_(ss), faixa = aba.getRange(l1, 5, l2 - l1 + 1, 1);
-  const tipos = aba.getRange(l1, 4, l2 - l1 + 1, 1).getValues(), det = faixa.getValues();
-  faixa.setDataValidations(tipos.map(function (t) { return [cad[t[0]] ? lista_(cad[t[0]], false) : null]; }));
+  const cad = lerCadastro_(ss);
+  aplicarDetalhes_(aba, l1, l2, cad);
   // Só limpa quando a pessoa trocou o tipo; uma colagem de várias colunas traz o detalhamento junto.
-  if (c2 === 4) faixa.setValues(det.map(function (d, i) { const ok = cad[tipos[i][0]]; return [ok && ok.indexOf(d[0]) >= 0 ? d[0] : '']; }));
+  if (c2 !== 2) return;
+  const faixa = aba.getRange(l1, 3, l2 - l1 + 1, 1), det = faixa.getValues(), tipos = aba.getRange(l1, 2, l2 - l1 + 1, 1).getValues();
+  faixa.setValues(det.map(function (d, i) { const ok = cad[tipos[i][0]]; return [ok && ok.indexOf(d[0]) >= 0 ? d[0] : '']; }));
 }
 
 /* ------------------------------------------------------------------ Resumos */
@@ -207,16 +241,16 @@ function linhasDespesas_(cad) {
   const l = [];
   Object.keys(cad).filter(function (t) { return t !== PECAS; }).forEach(function (t) {
     const id = 'TIPO:' + t;
-    l.push({ id: id, nome: t, estilo: 'grupo', f: function (m, pos, r) { return soma_('Despesas', 'B', 'G', m, [['D', '$B' + r]]); } });
+    l.push({ id: id, nome: t, estilo: 'grupo', f: function (m, pos, r) { return soma_('Despesas', 'A', 'E', m, [['B', '$B' + r]]); } });
     cad[t].forEach(function (i) {
-      l.push({ nome: i, estilo: 'item', f: function (m, pos, r) { return soma_('Despesas', 'B', 'G', m, [['D', '$B$' + pos[id]], ['E', '$B' + r]]); } });
+      l.push({ nome: i, estilo: 'item', f: function (m, pos, r) { return soma_('Despesas', 'A', 'E', m, [['B', '$B$' + pos[id]], ['C', '$B' + r]]); } });
     });
   });
   return l;
 }
 function linhasPecas_(cad, aba) {
   return cad[PECAS].map(function (i) {
-    return { nome: i, estilo: 'item', f: function (m, pos, r) { return soma_(aba, 'B', 'G', m, [['E', '$B' + r]]); } };
+    return { nome: i, estilo: 'item', f: function (m, pos, r) { return soma_(aba, 'A', 'E', m, [['C', '$B' + r]]); } };
   });
 }
 function semClassificar_(aba, itens, total) {
@@ -291,15 +325,15 @@ function foraDoAno_(aba, valor, total) { return "SUM('" + aba + "'!$" + valor + 
 function desenharResumoSaidas_(ss) {
   const cad = lerCadastro_(ss);
   const linhas = [].concat(
-    [{ id: 'DESPESAS', nome: 'DESPESAS', estilo: 'titulo', f: function (m) { return soma_('Despesas', 'B', 'G', m); } }],
+    [{ id: 'DESPESAS', nome: 'DESPESAS', estilo: 'titulo', f: function (m) { return soma_('Despesas', 'A', 'E', m); } }],
     linhasDespesas_(cad), [semClassificar_('Despesas', false, 'DESPESAS')],
-    [{ id: 'PECAS', nome: 'LOJA DE PEÇAS', estilo: 'titulo', f: function (m) { return soma_('Loja de Peças', 'B', 'G', m); } }],
+    [{ id: 'PECAS', nome: 'LOJA DE PEÇAS', estilo: 'titulo', f: function (m) { return soma_('Loja de Peças', 'A', 'E', m); } }],
     linhasPecas_(cad, 'Loja de Peças'), [semClassificar_('Loja de Peças', true, 'PECAS')],
     [{ id: 'TOTAL', nome: 'TOTAL GERAL DE SAÍDAS', estilo: 'saldo', f: function (m, p) { const c = colMes_(m); return '=' + c + p.DESPESAS + '+' + c + p.PECAS; } }]
   );
   const pD = 6, pP = 6 + linhas.findIndex(function (l) { return l.id === 'PECAS'; });
   desenharResumo_(ss.getSheetByName('Resumo'), 'RESUMO DE SAÍDAS', linhas,
-    '=ROUND(' + foraDoAno_('Despesas', 'B', pD) + '+' + foraDoAno_('Loja de Peças', 'B', pP) + ';2)');
+    '=ROUND(' + foraDoAno_('Despesas', 'A', pD) + '+' + foraDoAno_('Loja de Peças', 'A', pP) + ';2)');
 }
 
 /* ------------------------------------------------------------------ 2. Controle Financeiro */
@@ -345,20 +379,25 @@ function criarControle_(idSaidas) {
   rp.getRange('K4').setValue('ESTOQUE R$').setBackground(VERDE).setFontColor('#ffffff').setFontWeight('bold');
   rp.getRange('K5').setNumberFormat('#,##0.00').setBackground('#fff3e0');
 
-  espelhar_(ss.getSheetByName('Despesas'), idSaidas, 'Despesas', 11, 'DESPESAS (vem da planilha da Mafalda)');
-  espelhar_(ss.getSheetByName('Despesas Peças'), idSaidas, 'Loja de Peças', 10, 'DESPESAS DA LOJA DE PEÇAS (vem da planilha da Mafalda)');
+  espelharSaidas_(ss, idSaidas);
   desenharResumoControle_(ss, CADASTRO_SAIDAS);
   criarAcesso_(ss, 'SENHA DO FINANCEIRO', 'financeiro-');
   return ss.getId();
 }
 
+function espelharSaidas_(ss, idSaidas) {
+  espelhar_(ss.getSheetByName('Despesas'), idSaidas, 'Despesas', 9, 'DESPESAS (vem da planilha da Mafalda)');
+  espelhar_(ss.getSheetByName('Despesas Peças'), idSaidas, 'Loja de Peças', 8, 'DESPESAS DA LOJA DE PEÇAS (vem da planilha da Mafalda)');
+}
 function espelhar_(aba, idSaidas, origem, colunas, titulo) {
+  aba.clear();
+  aba.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (q) { q.remove(); });
   garantirLinhas_(aba, 3000);
-  const larguras = [50, 110, 100, 160, 220, 90, 100, 110, 95, 380, 240];
+  const larguras = [110, 160, 220, 90, 100, 110, 95, 380, 240];
   cabecalho_(aba, titulo, 'Não digite aqui: esta aba é atualizada sozinha.', larguras.slice(0, colunas).map(function (w) { return ['', w]; }));
   aba.getRange('A4').setFormula('=IMPORTRANGE("' + idSaidas + '";"' + origem + '!A4:' + String.fromCharCode(64 + colunas) + '")');
-  aba.getRange(L0, 2, 2996, 1).setNumberFormat('#,##0.00');
-  aba.getRange(L0, 7, 2996, 1).setNumberFormat(DATA);
+  aba.getRange(L0, 1, 2996, 1).setNumberFormat('#,##0.00');
+  aba.getRange(L0, 5, 2996, 1).setNumberFormat(DATA);
   aba.protect().setWarningOnly(true).setDescription('Aba automática');
 }
 
@@ -386,12 +425,12 @@ function desenharResumoControle_(ss, cadSaidas) {
       return { nome: o, estilo: 'item', semAviso: true, f: function (m, p, r) { return soma_('Receitas', 'D', 'K', m, [['J', '"Recebido"'], ['E', '$B' + r]]); } };
     }),
     [{ id: 'PENDENTES', nome: 'Receitas pendentes (fora do total)', estilo: 'info', f: function (m) { return soma_('Receitas', 'D', 'K', m, [['J', '"Pendente"']]); } }],
-    [{ id: 'DESPESAS', nome: 'DESPESAS', estilo: 'titulo', f: function (m) { return soma_('Despesas', 'B', 'G', m); } }],
+    [{ id: 'DESPESAS', nome: 'DESPESAS', estilo: 'titulo', f: function (m) { return soma_('Despesas', 'A', 'E', m); } }],
     linhasDespesas_(cadSaidas), [semClassificar_('Despesas', false, 'DESPESAS')],
     [{ id: 'SALDO_MAQUINAS', nome: 'SALDO MÁQUINAS', estilo: 'saldo', f: conta([['+', 'RECEITAS'], ['-', 'DESPESAS']]) }],
     [{ id: 'RECEITAS_PECAS', nome: 'RECEITAS PEÇAS', estilo: 'titulo', f: function (m) { return soma_('Receitas Peças', 'D', 'F', m, [['G', '"Recebido"']]); } }],
     [{ id: 'PENDENTES_PECAS', nome: 'Receitas de peças pendentes (fora do total)', estilo: 'info', f: function (m) { return soma_('Receitas Peças', 'D', 'F', m, [['G', '"Pendente"']]); } }],
-    [{ id: 'PECAS', nome: 'DESPESAS PEÇAS', estilo: 'titulo', f: function (m) { return soma_('Despesas Peças', 'B', 'G', m); } }],
+    [{ id: 'PECAS', nome: 'DESPESAS PEÇAS', estilo: 'titulo', f: function (m) { return soma_('Despesas Peças', 'A', 'E', m); } }],
     linhasPecas_(cadSaidas, 'Despesas Peças'), [semClassificar_('Despesas Peças', true, 'PECAS')],
     [{ id: 'SALDO_PECAS', nome: 'SALDO PEÇAS', estilo: 'saldo', f: conta([['+', 'RECEITAS_PECAS'], ['-', 'PECAS']]) }],
     [{ id: 'SALDO_FINAL', nome: 'SALDO FINAL SELECT (máquinas + peças)', estilo: 'saldo', f: conta([['+', 'SALDO_MAQUINAS'], ['+', 'SALDO_PECAS']]) }],
@@ -401,14 +440,11 @@ function desenharResumoControle_(ss, cadSaidas) {
     [{ id: 'INVESTIMENTOS', nome: 'INVESTIMENTOS (não descontados do saldo)', estilo: 'titulo', f: function (m) { return soma_('Investimentos', 'A', 'D', m); } }],
     cad['Investimentos'].map(function (o) {
       return { nome: o, estilo: 'item', semAviso: true, f: function (m, p, r) { return soma_('Investimentos', 'A', 'D', m, [['B', '$B' + r]]); } };
-    }),
-    cad['Pago por'].map(function (o) {
-      return { nome: 'Despesas pagas por ' + o, estilo: 'info', f: function (m) { return soma_('Despesas', 'B', 'G', m, [['C', '"' + o.replace(/"/g, '""') + '"']]); } };
     })
   );
   const p = function (id) { return 6 + linhas.findIndex(function (l) { return l.id === id; }); };
   desenharResumo_(ss.getSheetByName('Resumo'), 'CONTROLE FINANCEIRO', linhas,
-    '=ROUND(' + foraDoAno_('Despesas', 'B', p('DESPESAS')) + '+' + foraDoAno_('Despesas Peças', 'B', p('PECAS')) + ';2)');
+    '=ROUND(' + foraDoAno_('Despesas', 'A', p('DESPESAS')) + '+' + foraDoAno_('Despesas Peças', 'A', p('PECAS')) + ';2)');
 }
 
 /* ------------------------------------------------------------------ 3. Vendedores */
