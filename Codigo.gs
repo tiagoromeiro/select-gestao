@@ -9,6 +9,7 @@
  */
 const ANO_INICIAL = 2027;
 const FUSO = 'America/Sao_Paulo';
+const ULTIMA_LINHA = 2000; // limite das abas de despesas
 const L0 = 5; // primeira linha de lançamento em todas as abas (cabeçalho na linha 4)
 const VERDE = '#37634c', VERDE_CLARO = '#e3ede7', LARANJA = '#de5c28', CINZA = '#f3f5f3';
 const MOEDA = '#,##0.00;[red]-#,##0.00;"-"';
@@ -133,7 +134,7 @@ function criarSaidas_() {
 }
 
 function montarLancamentos_(aba, titulo, tipos, comMaquina) {
-  const n = 3000;
+  const n = ULTIMA_LINHA;
   garantirLinhas_(aba, n);
   const colunas = [['Valor R$', 110], ['Tipo de Gasto', 160], ['Detalhamento', 220], ['Forma', 90], ['Data', 100], ['NF', 110], ['Mês', 95], ['Observação', 380]];
   if (comMaquina) colunas.push(['Despesa', 240]);
@@ -181,6 +182,20 @@ function retirarNumeroEOrigem() {
   espelharSaidas_(c, s.getId());
   desenharResumoSaidas_(s);
   desenharResumoControle_(c, cad);
+}
+/** Corta as abas de despesas na linha 2.000. Não apaga nada se houver lançamento abaixo dela. */
+function limitarLinhas() {
+  const p = PropertiesService.getScriptProperties(), s = SpreadsheetApp.openById(p.getProperty('SAIDAS')), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
+  ['Despesas', 'Loja de Peças'].map(function (n) { return s.getSheetByName(n); })
+    .concat(['Despesas', 'Despesas Peças'].map(function (n) { return c.getSheetByName(n); }))
+    .forEach(function (aba) {
+      const sobra = aba.getMaxRows() - ULTIMA_LINHA;
+      if (sobra <= 0) return;
+      const usada = aba.getRange(ULTIMA_LINHA + 1, 1, sobra, 9).getValues().some(function (l) { return l.some(function (x) { return x !== ''; }); });
+      if (usada) throw new Error('Há lançamentos abaixo da linha ' + ULTIMA_LINHA + ' em ' + aba.getName());
+      aba.deleteRows(ULTIMA_LINHA + 1, sobra);
+      console.log(aba.getParent().getName() + ' / ' + aba.getName() + ': ' + aba.getMaxRows() + ' linhas');
+    });
 }
 function ultimaComTipo_(aba) {
   const v = aba.getRange(L0, 2, aba.getMaxRows() - L0 + 1, 1).getValues();
@@ -392,12 +407,12 @@ function espelharSaidas_(ss, idSaidas) {
 function espelhar_(aba, idSaidas, origem, colunas, titulo) {
   aba.clear();
   aba.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (q) { q.remove(); });
-  garantirLinhas_(aba, 3000);
+  garantirLinhas_(aba, ULTIMA_LINHA);
   const larguras = [110, 160, 220, 90, 100, 110, 95, 380, 240];
   cabecalho_(aba, titulo, 'Não digite aqui: esta aba é atualizada sozinha.', larguras.slice(0, colunas).map(function (w) { return ['', w]; }));
   aba.getRange('A4').setFormula('=IMPORTRANGE("' + idSaidas + '";"' + origem + '!A4:' + String.fromCharCode(64 + colunas) + '")');
-  aba.getRange(L0, 1, 2996, 1).setNumberFormat('#,##0.00');
-  aba.getRange(L0, 5, 2996, 1).setNumberFormat(DATA);
+  aba.getRange(L0, 1, ULTIMA_LINHA - L0 + 1, 1).setNumberFormat('#,##0.00');
+  aba.getRange(L0, 5, ULTIMA_LINHA - L0 + 1, 1).setNumberFormat(DATA);
   aba.protect().setWarningOnly(true).setDescription('Aba automática');
 }
 
