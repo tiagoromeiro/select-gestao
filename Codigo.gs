@@ -348,6 +348,7 @@ function criarControle_(idSaidas) {
   espelhar_(ss.getSheetByName('Despesas'), idSaidas, 'Despesas', 11, 'DESPESAS (vem da planilha da Mafalda)');
   espelhar_(ss.getSheetByName('Despesas Peças'), idSaidas, 'Loja de Peças', 10, 'DESPESAS DA LOJA DE PEÇAS (vem da planilha da Mafalda)');
   desenharResumoControle_(ss, CADASTRO_SAIDAS);
+  criarAcesso_(ss, 'SENHA DO FINANCEIRO', 'financeiro-');
   return ss.getId();
 }
 
@@ -432,9 +433,7 @@ function criarVendedores_() {
   const re = ['Em negociação', 'Retornar depois', 'Sem interesse', 'Não atendeu', 'Concluído', ''];
   l.getRange(L0, 1, 6, 3).setValues(at.map(function (a, i) { return [a[0], a[1], re[i]]; }));
 
-  const a = ss.getSheetByName('Acesso');
-  cabecalho_(a, 'SENHA DO PAINEL', 'Só para Tiago e Douglas. Para trocar a senha, escreva outra por cima.', [['Senha', 260]]);
-  a.getRange('A5').setNumberFormat('@').setValue('select-' + Utilities.getUuid().replace(/-/g, '').slice(0, 12)).setFontSize(13);
+  criarAcesso_(ss, 'SENHA DO PAINEL', 'select-');
   return ss.getId();
 }
 function pin_() { return String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000); }
@@ -446,7 +445,7 @@ function doGet() { return resposta_({ ok: true, servico: 'Select' }); }
 function doPost(e) {
   try {
     const p = JSON.parse(e.postData.contents);
-    const acoes = { vendedores: apiVendedores_, entrar: apiEntrar_, registrar: apiRegistrar_, excluir: apiExcluir_, painel: apiPainel_, equipe: apiEquipe_ };
+    const acoes = { vendedores: apiVendedores_, entrar: apiEntrar_, registrar: apiRegistrar_, excluir: apiExcluir_, painel: apiPainel_, equipe: apiEquipe_, financeiro: apiFinanceiro_ };
     if (!Object.prototype.hasOwnProperty.call(acoes, p.acao)) throw erro_('Pedido desconhecido.');
     return resposta_(Object.assign({ ok: true }, acoes[p.acao](p)));
   } catch (err) {
@@ -578,15 +577,28 @@ function apiPainel_(p) {
   conferir_('painel', p.senha, ss.getSheetByName('Acesso').getRange('A5').getValue());
   return Object.assign({
     vendedores: equipe_(ss).map(function (v) { return { nome: v.nome, setor: v.setor, meta: v.meta }; }),
-    registros: lerRegistros_(ss), financeiro: financeiro_()
+    registros: lerRegistros_(ss)
   }, listas_(ss));
 }
 
-function financeiro_() {
-  const v = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CONTROLE')).getSheetByName('Resumo').getDataRange().getValues();
-  const linhas = v.slice(5).filter(function (r) { return r[0] && String(r[0]).indexOf('CLASSIFICAR') < 0; }).map(function (r) {
-    return { id: String(r[0]), nome: String(r[1]), valores: r.slice(2, 15) };
-  });
+/** Site do financeiro: senha própria, guardada na aba Acesso do Controle Financeiro. */
+function apiFinanceiro_(p) {
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CONTROLE')), acesso = ss.getSheetByName('Acesso');
+  conferir_('financeiro', p.senha, acesso ? acesso.getRange('A5').getValue() : '');
+  const v = ss.getSheetByName('Resumo').getDataRange().getValues(), linhas = [];
+  for (let i = 5; i < v.length && v[i][1]; i++) linhas.push({ id: String(v[i][0]), nome: String(v[i][1]), valores: v[i].slice(2, 15) });
   const falhou = linhas.some(function (l) { return l.valores.some(function (x) { return typeof x !== 'number'; }); });
   return { ano: v[2][2], linhas: falhou ? [] : linhas, aviso: falhou ? 'Abra o Controle Financeiro, aba Despesas, e clique em Permitir acesso.' : '' };
+}
+
+/** Cria a aba Acesso do Controle, com a senha do site do financeiro. Não troca uma senha que já existe. */
+function criarSenhaFinanceiro() {
+  criarAcesso_(SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CONTROLE')), 'SENHA DO FINANCEIRO', 'financeiro-');
+}
+function criarAcesso_(ss, titulo, prefixo) {
+  let a = ss.getSheetByName('Acesso');
+  if (a && a.getRange('A5').getValue()) return;
+  if (!a) a = ss.insertSheet('Acesso', ss.getSheets().length);
+  cabecalho_(a, titulo, 'Só para Tiago e Douglas. Para trocar a senha, escreva outra por cima.', [['Senha', 260]]);
+  a.getRange('A5').setNumberFormat('@').setValue(prefixo + Utilities.getUuid().replace(/-/g, '').slice(0, 12)).setFontSize(13);
 }

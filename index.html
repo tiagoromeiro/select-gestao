@@ -2,18 +2,17 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Painel de gestão | Select</title>
+<title>Painel dos vendedores | Select</title>
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=2">
+<link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas">
-  <div class="fim" id="menu" hidden><div class="seg" id="abas"><button data-aba="vendedores" aria-pressed="true">Vendedores</button><button data-aba="financeiro" aria-pressed="false">Financeiro</button></div>
-  <button class="bt leve" id="atualizar">Atualizar</button><button class="bt leve" id="sair">Sair</button><button class="bt leve" id="entrar" hidden>Entrar com senha</button></div></div></header>
+  <div class="fim" id="menu" hidden><button class="bt leve" id="atualizar">Atualizar</button><button class="bt leve" id="sair">Sair</button><button class="bt leve" id="entrar" hidden>Entrar com senha</button></div></div></header>
 <main>
-  <form class="cartao porta" id="entrada" hidden><h1>Área de gestão</h1><p class="mudo">Clientes, valores e financeiro abrem com a senha de Tiago e Douglas.</p><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bt">Entrar</button><button type="button" class="bt leve" id="voltar">Voltar aos vendedores</button></form>
+  <form class="cartao porta" id="entrada" hidden><h1>Clientes e valores</h1><p class="mudo">A lista de clientes, os valores e os retornos abrem com a senha de Tiago e Douglas.</p><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bt">Entrar</button><button type="button" class="bt leve" id="voltar">Voltar aos vendedores</button></form>
   <p class="aviso" id="falha" role="alert" hidden></p>
   <div id="vendedores" hidden style="display:grid;gap:28px">
     <div class="filtros"><div class="seg" id="modo"><button data-m="semana" aria-pressed="true">Semana</button><button data-m="mes" aria-pressed="false">Mês</button></div>
@@ -25,9 +24,8 @@
       <div class="rolar"><table class="ativ"><thead><tr><th>Data</th><th>Vendedor</th><th>Atividade</th><th>Cliente</th><th>Interesse</th><th>Resultado</th><th class="n">Valor</th><th>Próximo contato</th></tr></thead><tbody id="linhas"></tbody></table></div>
       <button class="bt leve" id="mais" style="margin-top:12px">Mostrar mais</button></section>
   </div>
-  <section id="financeiro" hidden></section>
 </main>
-<script src="config.js?v=2"></script><script src="comum.js?v=2"></script>
+<script src="config.js?v=3"></script><script src="comum.js?v=3"></script>
 <script>
 let D, senha = null, aberto = true, modo = "semana", ref = hoje(), limite = 25, conta;
 function faixa(m = modo, d = ref) {
@@ -75,11 +73,6 @@ function tabela() {
   $("#linhas").innerHTML = l.slice(0, limite).map(r => `<tr><td class="nb">${br(r.data)}</td><td>${esc(r.vendedor)}</td><td>${esc(r.atividade)}</td><td><b>${esc(r.cliente)}</b>${r.cidade ? `<br><span class="mudo">${esc(r.cidade)}</span>` : ""}${r.obs ? `<br>${esc(r.obs)}` : ""}</td><td>${esc(r.interesse)}</td><td>${esc(r.resultado)}</td><td class="n">${r.valor ? reais(r.valor) : ""}</td><td class="nb"${r.proximo ? ' data-r="Próximo contato"' : ""}>${br(r.proximo)}</td></tr>`).join("") || '<tr><td colspan="8" class="vazio">Nenhuma atividade neste período.</td></tr>';
   $("#mais").hidden = l.length <= limite;
 }
-function financeiro() {
-  const F = D.financeiro, M = "Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez Total".split(" ");
-  const c = v => `<td class="n ${v < -.5 ? "neg" : ""}">${Math.abs(v) < .5 ? "-" : Math.round(v).toLocaleString("pt-BR")}</td>`;
-  $("#financeiro").innerHTML = F.aviso ? `<p class="aviso">${esc(F.aviso)}</p>` : `<div class="tit"><h1>Financeiro ${esc(F.ano)}</h1><span class="mudo">Valores em reais, direto do Controle Financeiro</span></div><div class="rolar"><table class="fin"><thead><tr><th>Resumo por mês</th>${M.map(m => `<th class="n">${m}</th>`).join("")}</tr></thead><tbody>${F.linhas.map(l => `<tr class="${/^(TIPO:|PENDENTES|ACUMULADO)/.test(l.id) ? "" : "forte"}"><th scope="row">${esc(l.nome)}</th>${l.valores.map(c).join("")}</tr>`).join("")}</tbody></table></div>`;
-}
 async function abrir(s) {
   if (s) { D = await api("painel", { senha: s }); guardar.por("select-painel", s, sessionStorage); }
   else { D = await api("equipe"); D.registros = D.contagem.flatMap(([vendedor, data, atividade, n]) => Array.from({ length: n }, () => ({ vendedor, data, atividade }))); }
@@ -88,11 +81,9 @@ async function abrir(s) {
   $("#entrada").hidden = true; $("#menu").hidden = false; $("#falha").hidden = true;
   const op = (t, l) => `<option value="">${t}</option>` + l.map(x => `<option>${esc(x)}</option>`).join("");
   $("#fv").innerHTML = op("Todos os vendedores", D.vendedores.map(v => v.nome)); $("#fa").innerHTML = op("Todas as atividades", D.atividades.map(a => a.nome));
-  $("#sair").hidden = aberto; $("#entrar").hidden = !aberto; $("#retornos").hidden = $("#detalhes").hidden = aberto; $("#abas").hidden = aberto;
-  desenhar(); if (!aberto) { retornos(); financeiro(); } aba(aberto ? "vendedores" : $("#abas [aria-pressed=true]").dataset.aba);
+  $("#sair").hidden = aberto; $("#entrar").hidden = !aberto; $("#retornos").hidden = $("#detalhes").hidden = aberto; $("#vendedores").hidden = false;
+  desenhar(); if (!aberto) retornos();
 }
-function aba(n) { document.querySelectorAll("#abas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.aba === n)); $("#vendedores").hidden = n !== "vendedores"; $("#financeiro").hidden = n !== "financeiro"; }
-$("#abas").onclick = e => e.target.dataset.aba && aba(e.target.dataset.aba);
 $("#modo").onclick = e => { if (!e.target.dataset.m) return; modo = e.target.dataset.m; limite = 25; document.querySelectorAll("#modo button").forEach(b => b.setAttribute("aria-pressed", b === e.target)); desenhar(); };
 $("#ant").onclick = () => { ref = mover(ref, -1); limite = 25; desenhar(); };
 $("#prox").onclick = () => { ref = mover(ref, 1); if (ref > hoje()) ref = hoje(); limite = 25; desenhar(); };
@@ -101,7 +92,7 @@ $("#mais").onclick = () => { limite += 50; tabela(); };
 $("#atualizar").onclick = async e => { e.target.disabled = true; try { await abrir(senha); } catch (x) { $("#falha").textContent = x.message; $("#falha").hidden = false; } e.target.disabled = false; };
 $("#sair").onclick = () => { guardar.por("select-painel", null, sessionStorage); location.reload(); };
 $("#entrar").onclick = () => { $("#entrada").hidden = false; $("#vendedores").hidden = $("#menu").hidden = true; $("#entrada").senha.focus(); };
-$("#voltar").onclick = () => { $("#entrada").hidden = true; if (D) { $("#menu").hidden = false; aba("vendedores"); } else location.reload(); };
+$("#voltar").onclick = () => { $("#entrada").hidden = true; if (D) $("#menu").hidden = $("#vendedores").hidden = false; else location.reload(); };
 $("#entrada").addEventListener("submit", async e => { e.preventDefault(); const f = e.target, b = $("button", f), m = $(".erro", f); b.disabled = true; m.textContent = ""; try { await abrir(f.senha.value); } catch (x) { m.textContent = x.message; } b.disabled = false; });
 (async () => {
   const s = guardar.ler("select-painel", sessionStorage);
