@@ -6,13 +6,13 @@
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 </head>
 <body>
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas">
-  <div class="fim" id="menu" hidden><button class="bt leve" id="atualizar">Atualizar</button><button class="bt leve" id="sair">Sair</button><button class="bt leve" id="entrar" hidden>Entrar com senha</button></div></div></header>
+  <div class="fim" id="menu" hidden><button class="bt leve" id="sair">Sair</button><button class="bt leve" id="entrar" hidden>Diretoria</button></div></div></header>
 <main>
-  <form class="cartao porta" id="entrada" hidden><h1>Clientes e valores</h1><p class="mudo">A lista de clientes, os valores e os retornos abrem com a senha de Tiago e Douglas.</p><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bt">Entrar</button><button type="button" class="bt leve" id="voltar">Voltar aos vendedores</button></form>
+  <form class="cartao porta" id="entrada" hidden><h1>Diretoria</h1><p class="mudo">A lista de clientes, os valores e os retornos abrem com a senha de Tiago e Douglas.</p><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bt">Entrar</button><button type="button" class="bt leve" id="voltar">Voltar aos vendedores</button></form>
   <p class="aviso" id="falha" role="alert" hidden></p>
   <div id="vendedores" hidden style="display:grid;gap:28px">
     <div class="filtros"><div class="seg" id="modo"><button data-m="semana" aria-pressed="true">Semana</button><button data-m="mes" aria-pressed="false">Mês</button></div>
@@ -25,7 +25,7 @@
       <button class="bt leve" id="mais" style="margin-top:12px">Mostrar mais</button></section>
   </div>
 </main>
-<script src="config.js?v=3"></script><script src="comum.js?v=3"></script>
+<script src="config.js?v=4"></script><script src="comum.js?v=4"></script>
 <script>
 let D, senha = null, aberto = true, modo = "semana", ref = hoje(), limite = 25, conta;
 function faixa(m = modo, d = ref) {
@@ -89,7 +89,14 @@ $("#ant").onclick = () => { ref = mover(ref, -1); limite = 25; desenhar(); };
 $("#prox").onclick = () => { ref = mover(ref, 1); if (ref > hoje()) ref = hoje(); limite = 25; desenhar(); };
 ["fv", "fa", "fb"].forEach(i => $("#" + i).addEventListener("input", () => { limite = 25; tabela(); }));
 $("#mais").onclick = () => { limite += 50; tabela(); };
-$("#atualizar").onclick = async e => { e.target.disabled = true; try { await abrir(senha); } catch (x) { $("#falha").textContent = x.message; $("#falha").hidden = false; } e.target.disabled = false; };
+/** Os dados são relidos ao voltar para a página e a cada 10 minutos. */
+let lido = Date.now();
+async function reler() {
+  if (document.hidden || !D || !$("#entrada").hidden || Date.now() - lido < 60000) return;
+  lido = Date.now();
+  try { await abrir(senha); } catch (x) { $("#falha").textContent = x.message; $("#falha").hidden = false; }
+}
+document.addEventListener("visibilitychange", reler); setInterval(reler, 600000);
 $("#sair").onclick = () => { guardar.por("select-painel", null, sessionStorage); location.reload(); };
 $("#entrar").onclick = () => { $("#entrada").hidden = false; $("#vendedores").hidden = $("#menu").hidden = true; $("#entrada").senha.focus(); };
 $("#voltar").onclick = () => { $("#entrada").hidden = true; if (D) $("#menu").hidden = $("#vendedores").hidden = false; else location.reload(); };
