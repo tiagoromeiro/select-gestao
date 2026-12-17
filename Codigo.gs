@@ -422,7 +422,7 @@ function criarVendedores_() {
   const m = ss.getSheetByName('Metas');
   cabecalho_(m, 'VENDEDORES E METAS', 'Metas provisórias: troque pelos números que vocês definirem. O painel atualiza sozinho.',
     [['Vendedor', 160], ['Setor', 140], ['PIN do formulário', 150], ['Meta semanal de contatos', 200], ['Ativo', 80]]);
-  m.getRange(L0, 1, 3, 5).setValues([['Maico', 'Máquinas', pin_(), 25, 'Sim'], ['Maikon', 'Máquinas', pin_(), 25, 'Sim'], ['Gabriel', 'Peças', pin_(), 40, 'Sim']]);
+  m.getRange(L0, 1, 3, 5).setValues([['Maico', 'Máquinas', pin_(), 25, 'Sim'], ['Nick', 'Máquinas', pin_(), 25, 'Sim'], ['Gabriel', 'Peças', pin_(), 40, 'Sim']]);
   m.getRange(L0, 5, 50, 1).setDataValidation(lista_(['Sim', 'Não'], true));
 
   const l = ss.getSheetByName('Listas');
@@ -446,7 +446,7 @@ function doGet() { return resposta_({ ok: true, servico: 'Select' }); }
 function doPost(e) {
   try {
     const p = JSON.parse(e.postData.contents);
-    const acoes = { vendedores: apiVendedores_, entrar: apiEntrar_, registrar: apiRegistrar_, excluir: apiExcluir_, painel: apiPainel_ };
+    const acoes = { vendedores: apiVendedores_, entrar: apiEntrar_, registrar: apiRegistrar_, excluir: apiExcluir_, painel: apiPainel_, equipe: apiEquipe_ };
     if (!Object.prototype.hasOwnProperty.call(acoes, p.acao)) throw erro_('Pedido desconhecido.');
     return resposta_(Object.assign({ ok: true }, acoes[p.acao](p)));
   } catch (err) {
@@ -557,6 +557,20 @@ function apiExcluir_(p) {
     aba.getRange(L0 + i, 13).setValue(new Date()).setNumberFormat('dd/mm/yyyy hh:mm');
   } finally { trava.releaseLock(); }
   return {};
+}
+
+/** Painel aberto, sem senha: só quantidades por vendedor, dia e atividade. Nunca clientes, valores ou observações. */
+function apiEquipe_() {
+  const ss = abrirVendedores_(), soma = {};
+  lerRegistros_(ss).forEach(function (r) {
+    const k = JSON.stringify([r.vendedor, r.data, r.atividade]);
+    soma[k] = (soma[k] || 0) + 1;
+  });
+  return {
+    vendedores: equipe_(ss).map(function (v) { return { nome: v.nome, setor: v.setor, meta: v.meta }; }),
+    atividades: listas_(ss).atividades,
+    contagem: Object.keys(soma).map(function (k) { return JSON.parse(k).concat(soma[k]); })
+  };
 }
 
 function apiPainel_(p) {

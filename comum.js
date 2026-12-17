@@ -51,6 +51,7 @@ function registrosDemo() {
 async function demo(acao, p) {
   if (acao === "vendedores") return { vendedores: EQUIPE_DEMO };
   if (acao === "entrar") { const v = EQUIPE_DEMO.find(x => x.nome === p.vendedor); return { ...v, ...LISTAS_DEMO, registros: registrosDemo().filter(r => r.vendedor === v.nome) }; }
+  if (acao === "equipe") return { vendedores: EQUIPE_DEMO, atividades: LISTAS_DEMO.atividades, contagem: registrosDemo().map(r => [r.vendedor, r.data, r.atividade, 1]) };
   if (acao === "painel") {
     const nomes = [["RECEITAS", "RECEITAS"], ["DESPESAS", "DESPESAS"], ["TIPO:a", "Administrativa"], ["TIPO:f", "Folha de Pagamento"], ["TIPO:o", "Operacional"], ["SALDO_MAQUINAS", "SALDO MÁQUINAS"], ["RECEITAS_PECAS", "RECEITAS PEÇAS"], ["PECAS", "DESPESAS PEÇAS"], ["SALDO_PECAS", "SALDO PEÇAS"], ["SALDO_FINAL", "SALDO FINAL SELECT"]];
     const m = [...Array(12)].map((_, i) => { const r = 100000 + i * 5000, a = 10000, f = 25000, o = 40000 + i * 2000, rp = 20000, dp = 12000; return [r, a + f + o, a, f, o, r - a - f - o, rp, dp, rp - dp, r - a - f - o + rp - dp]; });

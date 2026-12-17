@@ -6,14 +6,14 @@
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=2">
 </head>
 <body>
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas">
   <div class="fim" id="menu" hidden><div class="seg" id="abas"><button data-aba="vendedores" aria-pressed="true">Vendedores</button><button data-aba="financeiro" aria-pressed="false">Financeiro</button></div>
-  <button class="bt leve" id="atualizar">Atualizar</button><button class="bt leve" id="sair">Sair</button></div></div></header>
+  <button class="bt leve" id="atualizar">Atualizar</button><button class="bt leve" id="sair">Sair</button><button class="bt leve" id="entrar" hidden>Entrar com senha</button></div></div></header>
 <main>
-  <form class="cartao porta" id="entrada" hidden><h1>Painel de gestão</h1><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bt">Abrir painel</button></form>
+  <form class="cartao porta" id="entrada" hidden><h1>Área de gestão</h1><p class="mudo">Clientes, valores e financeiro abrem com a senha de Tiago e Douglas.</p><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bt">Entrar</button><button type="button" class="bt leve" id="voltar">Voltar aos vendedores</button></form>
   <p class="aviso" id="falha" role="alert" hidden></p>
   <div id="vendedores" hidden style="display:grid;gap:28px">
     <div class="filtros"><div class="seg" id="modo"><button data-m="semana" aria-pressed="true">Semana</button><button data-m="mes" aria-pressed="false">Mês</button></div>
@@ -21,15 +21,15 @@
     <section class="numeros" id="numeros" aria-label="Total da equipe"></section>
     <section class="equipe" id="equipe"></section>
     <section id="retornos"></section>
-    <section><div class="tit"><h2>O que foi feito</h2><div class="campos"><select id="fv" aria-label="Filtrar por vendedor"></select><select id="fa" aria-label="Filtrar por atividade"></select><input id="fb" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente"></div></div>
+    <section id="detalhes"><div class="tit"><h2>O que foi feito</h2><div class="campos"><select id="fv" aria-label="Filtrar por vendedor"></select><select id="fa" aria-label="Filtrar por atividade"></select><input id="fb" type="search" placeholder="Buscar cliente" aria-label="Buscar cliente"></div></div>
       <div class="rolar"><table class="ativ"><thead><tr><th>Data</th><th>Vendedor</th><th>Atividade</th><th>Cliente</th><th>Interesse</th><th>Resultado</th><th class="n">Valor</th><th>Próximo contato</th></tr></thead><tbody id="linhas"></tbody></table></div>
       <button class="bt leve" id="mais" style="margin-top:12px">Mostrar mais</button></section>
   </div>
   <section id="financeiro" hidden></section>
 </main>
-<script src="config.js"></script><script src="comum.js"></script>
+<script src="config.js?v=2"></script><script src="comum.js?v=2"></script>
 <script>
-let D, senha, modo = "semana", ref = hoje(), limite = 25, conta;
+let D, senha = null, aberto = true, modo = "semana", ref = hoje(), limite = 25, conta;
 function faixa(m = modo, d = ref) {
   if (m === "semana") { const a = segunda(d); return [a, somar(a, 6)]; }
   return [new Date(d.getFullYear(), d.getMonth(), 1, 12), new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)];
@@ -59,9 +59,9 @@ function desenhar() {
   const p = faixa(), rs = entre(p), v$ = rs.filter(r => r.atividade === "Venda fechada");
   $("#periodo").textContent = rotulo(p); $("#prox").disabled = iso(p[1]) >= iso(hoje());
   const tm = D.vendedores.reduce((s, v) => s + meta(v, p), 0);
-  $("#numeros").innerHTML = [["Contatos da equipe", `${contatos(rs)} de ${tm}`], ["Visitas", quantos(rs, "Visita")], ["Propostas", quantos(rs, "Proposta")], ["Vendas fechadas", v$.length], ["Valor vendido", reais(v$.reduce((s, r) => s + r.valor, 0))]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
+  $("#numeros").innerHTML = [["Contatos da equipe", `${contatos(rs)} de ${tm}`], ["Visitas", quantos(rs, "Visita")], ["Propostas", quantos(rs, "Proposta")], ["Vendas fechadas", v$.length], ...(aberto ? [] : [["Valor vendido", reais(v$.reduce((s, r) => s + r.valor, 0))]])].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
   $("#equipe").innerHTML = D.vendedores.map(v => cartaoVendedor(v, p, rs)).join("");
-  tabela();
+  if (!aberto) tabela();
 }
 function retornos() {
   const h = iso(hoje()), ate = iso(somar(hoje(), 7)), chave = r => r.vendedor + "|" + r.cliente.trim().toLowerCase(), ult = {};
@@ -81,12 +81,15 @@ function financeiro() {
   $("#financeiro").innerHTML = F.aviso ? `<p class="aviso">${esc(F.aviso)}</p>` : `<div class="tit"><h1>Financeiro ${esc(F.ano)}</h1><span class="mudo">Valores em reais, direto do Controle Financeiro</span></div><div class="rolar"><table class="fin"><thead><tr><th>Resumo por mês</th>${M.map(m => `<th class="n">${m}</th>`).join("")}</tr></thead><tbody>${F.linhas.map(l => `<tr class="${/^(TIPO:|PENDENTES|ACUMULADO)/.test(l.id) ? "" : "forte"}"><th scope="row">${esc(l.nome)}</th>${l.valores.map(c).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 async function abrir(s) {
-  D = await api("painel", { senha: s }); senha = s; guardar.por("select-painel", s, sessionStorage);
+  if (s) { D = await api("painel", { senha: s }); guardar.por("select-painel", s, sessionStorage); }
+  else { D = await api("equipe"); D.registros = D.contagem.flatMap(([vendedor, data, atividade, n]) => Array.from({ length: n }, () => ({ vendedor, data, atividade }))); }
+  senha = s; aberto = !s;
   conta = new Set(D.atividades.filter(a => a.contato).map(a => a.nome));
   $("#entrada").hidden = true; $("#menu").hidden = false; $("#falha").hidden = true;
   const op = (t, l) => `<option value="">${t}</option>` + l.map(x => `<option>${esc(x)}</option>`).join("");
   $("#fv").innerHTML = op("Todos os vendedores", D.vendedores.map(v => v.nome)); $("#fa").innerHTML = op("Todas as atividades", D.atividades.map(a => a.nome));
-  $("#sair").hidden = DEMO; desenhar(); retornos(); financeiro(); aba($("#abas [aria-pressed=true]").dataset.aba);
+  $("#sair").hidden = aberto; $("#entrar").hidden = !aberto; $("#retornos").hidden = $("#detalhes").hidden = aberto; $("#abas").hidden = aberto;
+  desenhar(); if (!aberto) { retornos(); financeiro(); } aba(aberto ? "vendedores" : $("#abas [aria-pressed=true]").dataset.aba);
 }
 function aba(n) { document.querySelectorAll("#abas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.aba === n)); $("#vendedores").hidden = n !== "vendedores"; $("#financeiro").hidden = n !== "financeiro"; }
 $("#abas").onclick = e => e.target.dataset.aba && aba(e.target.dataset.aba);
@@ -97,11 +100,13 @@ $("#prox").onclick = () => { ref = mover(ref, 1); if (ref > hoje()) ref = hoje()
 $("#mais").onclick = () => { limite += 50; tabela(); };
 $("#atualizar").onclick = async e => { e.target.disabled = true; try { await abrir(senha); } catch (x) { $("#falha").textContent = x.message; $("#falha").hidden = false; } e.target.disabled = false; };
 $("#sair").onclick = () => { guardar.por("select-painel", null, sessionStorage); location.reload(); };
+$("#entrar").onclick = () => { $("#entrada").hidden = false; $("#vendedores").hidden = $("#menu").hidden = true; $("#entrada").senha.focus(); };
+$("#voltar").onclick = () => { $("#entrada").hidden = true; if (D) { $("#menu").hidden = false; aba("vendedores"); } else location.reload(); };
 $("#entrada").addEventListener("submit", async e => { e.preventDefault(); const f = e.target, b = $("button", f), m = $(".erro", f); b.disabled = true; m.textContent = ""; try { await abrir(f.senha.value); } catch (x) { m.textContent = x.message; } b.disabled = false; });
 (async () => {
-  const s = DEMO ? "demo" : guardar.ler("select-painel", sessionStorage);
-  if (s) try { return await abrir(s); } catch (x) { $(".erro", $("#entrada")).textContent = x.message; }
-  $("#entrada").hidden = false;
+  const s = guardar.ler("select-painel", sessionStorage);
+  if (s) try { return await abrir(s); } catch { guardar.por("select-painel", null, sessionStorage); }
+  try { await abrir(null); } catch (x) { $("#falha").textContent = x.message; $("#falha").hidden = false; }
 })();
 </script>
 </body></html>
