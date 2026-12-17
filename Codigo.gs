@@ -144,23 +144,39 @@ function montarLancamentos_(aba, titulo, tipos, comMaquina) {
   const q = n - L0 + 1;
   aba.getRange(L0, 1, q, 1).setNumberFormat('#,##0.00').setDataValidation(regraValor_('A5'));
   aba.getRange(L0, 2, q, 1).setDataValidation(lista_(tipos, true));
-  aba.getRange(L0, 3, q, 1).setDataValidation(comMaquina ? semTipo_() : lista_(CADASTRO_SAIDAS[PECAS], true));
+  aba.getRange(L0, 3, q, 1).setDataValidation(lista_(comMaquina ? todosDetalhes_(CADASTRO_SAIDAS) : CADASTRO_SAIDAS[PECAS], true));
   aba.getRange(L0, 4, q, 1).setDataValidation(lista_(['PIX', 'Boleto', 'Débito'], true));
   aba.getRange(L0, 5, q, 1).setNumberFormat(DATA).setDataValidation(regraData_());
   aba.getRange(L0, 6, q, 1).setDataValidation(lista_(['Sim', 'Não', 'Não se Aplica'], true));
   aba.getRange(L0, 7, q, 1).setFontColor('#888888');
+  linhasCinza_(aba, colunas.length);
   aba.getRange(4, 1, n - 3, colunas.length).createFilter();
   aba.getRange('A1:I4').protect().setWarningOnly(true).setDescription('Cabeçalho com fórmulas');
 }
-/** Sem o tipo escolhido ainda não há lista: a célula recusa texto digitado. */
-function semTipo_() {
-  return SpreadsheetApp.newDataValidation().requireFormulaSatisfied('=FALSE').setHelpText('Escolha primeiro o Tipo de Gasto. Depois selecione o detalhamento na lista.').setAllowInvalid(false).build();
+/** Linha fina cinza-clara embaixo de cada lançamento, em todas as colunas. */
+function linhasCinza_(aba, colunas) {
+  aba.getRange(L0, 1, aba.getMaxRows() - L0 + 1, colunas).setBorder(null, false, true, false, false, true, '#d9d9d9', SpreadsheetApp.BorderStyle.SOLID);
+}
+/** Antes de escolher o tipo, a lista mostra todos os detalhamentos. */
+function todosDetalhes_(cad) {
+  const l = [];
+  Object.keys(cad).forEach(function (t) { if (t !== PECAS) cad[t].forEach(function (d) { if (l.indexOf(d) < 0) l.push(d); }); });
+  return l.sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+}
+/** Aplica as linhas cinza e a setinha do detalhamento em todas as linhas, sem mexer nos lançamentos. */
+function ajustarVisual() {
+  const s = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SAIDAS')), d = s.getSheetByName('Despesas');
+  linhasCinza_(d, 9);
+  linhasCinza_(s.getSheetByName('Loja de Peças'), 8);
+  aplicarDetalhes_(d, L0, d.getMaxRows(), lerCadastro_(s));
 }
 /** Em cada linha, a lista de detalhamento mostra só as opções do tipo escolhido. */
 function aplicarDetalhes_(aba, l1, l2, cad) {
   if (l2 < l1) return;
   const tipos = aba.getRange(l1, 2, l2 - l1 + 1, 1).getValues();
-  aba.getRange(l1, 3, l2 - l1 + 1, 1).setDataValidations(tipos.map(function (t) { return [cad[t[0]] ? lista_(cad[t[0]], true) : semTipo_()]; }));
+  const regras = {}, todos = lista_(todosDetalhes_(cad), true);
+  Object.keys(cad).forEach(function (t) { regras[t] = cad[t].length ? lista_(cad[t], true) : todos; });
+  aba.getRange(l1, 3, l2 - l1 + 1, 1).setDataValidations(tipos.map(function (t) { return [regras[t[0]] || todos]; }));
 }
 
 /** Retira Nº e Origem das planilhas já criadas, sem perder lançamentos. Pode ser executada mais de uma vez. */
@@ -175,7 +191,7 @@ function retirarNumeroEOrigem() {
     aba.deleteColumn(3);
     aba.deleteColumn(1);
     montarLancamentos_(aba, x[1], x[2] ? Object.keys(cad).filter(function (t) { return t !== PECAS; }) : [PECAS], x[2]);
-    if (x[2]) aplicarDetalhes_(aba, L0, ultimaComTipo_(aba), cad);
+    if (x[2]) aplicarDetalhes_(aba, L0, aba.getMaxRows(), cad);
   });
   const cc = c.getSheetByName('Cadastro'), col = cc.getRange(4, 1, 1, cc.getLastColumn()).getValues()[0].indexOf('Pago por');
   if (col >= 0) cc.deleteColumn(col + 1);
@@ -197,12 +213,6 @@ function limitarLinhas() {
       console.log(aba.getParent().getName() + ' / ' + aba.getName() + ': ' + aba.getMaxRows() + ' linhas');
     });
 }
-function ultimaComTipo_(aba) {
-  const v = aba.getRange(L0, 2, aba.getMaxRows() - L0 + 1, 1).getValues();
-  for (let i = v.length - 1; i >= 0; i--) if (v[i][0]) return L0 + i;
-  return 0;
-}
-
 /** Ao escolher o tipo, mostra só os detalhamentos dele. Ao mexer no Cadastro, refaz os resumos. */
 function aoEditarSaidas(e) {
   const aba = e.range.getSheet(), nome = aba.getName(), ss = e.source;
@@ -213,7 +223,7 @@ function aoEditarSaidas(e) {
       desenharResumoSaidas_(ss);
       const pecas = ss.getSheetByName('Loja de Peças'), desp = ss.getSheetByName('Despesas'), cadastro = lerCadastro_(ss);
       pecas.getRange(L0, 3, pecas.getMaxRows() - L0 + 1, 1).setDataValidation(lista_(cadastro[PECAS], true));
-      aplicarDetalhes_(desp, L0, ultimaComTipo_(desp), cadastro);
+      aplicarDetalhes_(desp, L0, desp.getMaxRows(), cadastro);
       const id = PropertiesService.getScriptProperties().getProperty('CONTROLE');
       if (id) desenharResumoControle_(SpreadsheetApp.openById(id), lerCadastro_(ss));
     } finally { trava.releaseLock(); }
