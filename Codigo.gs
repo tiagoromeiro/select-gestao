@@ -9,7 +9,7 @@
  */
 const ANO_INICIAL = 2027;
 const FUSO = 'America/Sao_Paulo';
-const ULTIMA_LINHA = 2000; // limite das abas de despesas
+const ULTIMA_LINHA = 1500; // limite das abas de despesas
 const L0 = 5; // primeira linha de lançamento em todas as abas (cabeçalho na linha 4)
 const VERDE = '#37634c', VERDE_CLARO = '#e3ede7', LARANJA = '#de5c28', CINZA = '#f3f5f3';
 const MOEDA = '#,##0.00;[red]-#,##0.00;"-"';
@@ -199,7 +199,7 @@ function retirarNumeroEOrigem() {
   desenharResumoSaidas_(s);
   desenharResumoControle_(c, cad);
 }
-/** Corta as abas de despesas na linha 2.000. Não apaga nada se houver lançamento abaixo dela. */
+/** Corta as abas de despesas na última linha permitida. Não apaga nada se houver lançamento abaixo dela. */
 function limitarLinhas() {
   const p = PropertiesService.getScriptProperties(), s = SpreadsheetApp.openById(p.getProperty('SAIDAS')), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
   ['Despesas', 'Loja de Peças'].map(function (n) { return s.getSheetByName(n); })
@@ -482,9 +482,9 @@ function criarVendedores_() {
   cabecalho_(ss.getSheetByName('Registros'), 'REGISTROS DOS VENDEDORES', 'Preenchido pelo formulário.', COL_REG.map(function (c, i) { return [c, larg[i]]; }));
 
   const m = ss.getSheetByName('Metas');
-  cabecalho_(m, 'VENDEDORES E METAS', 'Metas provisórias: troque pelos números que vocês definirem. O painel atualiza sozinho.',
+  cabecalho_(m, 'VENDEDORES E METAS', 'Para mudar uma meta, escreva o novo número na coluna Meta semanal. O painel atualiza sozinho.',
     [['Vendedor', 160], ['Setor', 140], ['PIN do formulário', 150], ['Meta semanal de contatos', 200], ['Ativo', 80]]);
-  m.getRange(L0, 1, 3, 5).setValues([['Maico', 'Máquinas', pin_(), 25, 'Sim'], ['Nick', 'Máquinas', pin_(), 25, 'Sim'], ['Gabriel', 'Peças', pin_(), 40, 'Sim']]);
+  m.getRange(L0, 1, 3, 5).setValues([['Maico', 'Máquinas', pin_(), 5, 'Sim'], ['Nick', 'Máquinas', pin_(), 5, 'Sim'], ['Gabriel', 'Peças', pin_(), 5, 'Sim']]);
   m.getRange(L0, 5, 50, 1).setDataValidation(lista_(['Sim', 'Não'], true));
 
   const l = ss.getSheetByName('Listas');
