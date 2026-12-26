@@ -6,7 +6,7 @@
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body class="form">
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas"><div class="fim"><span id="quem" class="mudo"></span><button class="bt leve" id="sair" hidden>Sair</button></div></div></header>
@@ -24,7 +24,6 @@
       <label>Data<input type="date" name="data" required></label>
       <fieldset><legend>O que você fez?</legend><div class="fichas" id="atividades"></div></fieldset>
       <div class="dois"><label>Cliente<input name="cliente" maxlength="120" required></label><label>Cidade<input name="cidade" maxlength="80"></label></div>
-      <label>Máquina ou peça de interesse<input name="interesse" maxlength="160"></label>
       <label id="lvalor" hidden>Valor (R$)<input name="valor" inputmode="decimal" placeholder="Ex.: 85.000,00"></label>
       <fieldset><legend>Resultado</legend><div class="fichas" id="resultados"></div></fieldset>
       <label>Próximo contato<input type="date" name="proximo"></label>
@@ -35,7 +34,7 @@
   </div>
 </main>
 <script>window.VENDEDOR_FIXO = "Nick";</script>
-<script src="config.js?v=6"></script><script src="comum.js?v=6"></script>
+<script src="config.js?v=7"></script><script src="comum.js?v=7"></script>
 <script>
 let eu, acesso, idAtual;
 const novoId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);

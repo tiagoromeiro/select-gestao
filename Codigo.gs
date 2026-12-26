@@ -11,6 +11,7 @@ const ANO_INICIAL = 2027;
 const FUSO = 'America/Sao_Paulo';
 const ULTIMA_LINHA = 1500; // limite das abas de despesas
 const LINHAS_INVESTIMENTOS = 100;
+const LINHAS_RECEITAS = 500;
 const ANOS = [2026, 2027, 2028, 2029, 2030];
 const L0 = 5; // primeira linha de lançamento em todas as abas (cabeçalho na linha 4)
 const VERDE = '#37634c', VERDE_CLARO = '#e3ede7', LARANJA = '#de5c28', CINZA = '#f3f5f3';
@@ -225,6 +226,42 @@ function ajustarControle() {
 }
 
 /**
+ * Ajustes de 26/12: Receitas até a linha 500 com escolha de ano em F2, abas de 2026 ocultas
+ * e resultados "Não atendeu" e "Retornar depois" retirados do formulário dos vendedores.
+ */
+function ajustarReceitas() {
+  const p = PropertiesService.getScriptProperties(), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
+  const rec = c.getSheetByName('Receitas'), sobra = rec.getMaxRows() - LINHAS_RECEITAS;
+  if (sobra > 0) {
+    if (rec.getRange(LINHAS_RECEITAS + 1, 1, sobra, 13).getValues().some(function (l) { return l.some(function (x) { return x !== ''; }); })) throw new Error('Há receitas abaixo da linha ' + LINHAS_RECEITAS);
+    rec.deleteRows(LINHAS_RECEITAS + 1, sobra);
+  }
+  anoReceitas_(rec);
+  ocultar2026_(c);
+  const l = abrirVendedores_().getSheetByName('Listas'), n = l.getMaxRows() - L0 + 1;
+  const res = l.getRange(L0, 3, n, 1).getValues().map(function (r) { return r[0]; }).filter(function (x) { return x !== '' && ['Não atendeu', 'Retornar depois'].indexOf(String(x)) < 0; });
+  l.getRange(L0, 3, n, 1).clearContent();
+  if (res.length) l.getRange(L0, 3, res.length, 1).setValues(res.map(function (x) { return [x]; }));
+}
+/** Escolha de ano da aba Receitas (F2), que filtra a coluna Ano. Linhas ainda sem data continuam à vista. */
+function anoReceitas_(rec) {
+  const ano = rec.getRange('F2');
+  rec.getRange('E2').setValue('ANO:').setHorizontalAlignment('right').setFontWeight('bold').setFontColor(VERDE);
+  ano.setDataValidation(lista_(['Todos'].concat(ANOS.map(String)), true)).setHorizontalAlignment('center').setFontWeight('bold').setBackground('#fdeee5');
+  if (ano.getValue() === '') ano.setValue(ANO_INICIAL);
+  ano.setNote('Troque o ano para ver só as receitas daquele ano. "Todos" mostra tudo.');
+  filtrarAno_(rec);
+}
+function filtrarAno_(rec) {
+  let f = rec.getFilter();
+  if (!f) f = rec.getRange(4, 1, rec.getMaxRows() - 3, 14).createFilter();
+  const v = String(rec.getRange('F2').getValue());
+  if (v === 'Todos' || v === '') f.removeColumnFilterCriteria(14);
+  else f.setColumnFilterCriteria(14, SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied('=OR($N5="";$N5=' + Number(v) + ')').build());
+}
+function ocultar2026_(c) { ['Despesas 2026', 'Despesas Peças 2026'].forEach(function (n) { const a = c.getSheetByName(n); if (a && !a.isSheetHidden()) a.hideSheet(); }); }
+
+/**
  * Traz os dados de 2026 das planilhas antigas para o Controle. Os dados vêm de um arquivo temporário
  * (Dados2026.gs, com DADOS_2026) que não vai para o GitHub. Pode ser executada de novo com dados mais novos:
  * ela troca o que trouxe da vez anterior.
@@ -246,6 +283,7 @@ function importar2026() {
     aba.getRange(L0, 5, aba.getMaxRows() - L0 + 1, 1).setNumberFormat(DATA);
     aba.protect().setWarningOnly(true).setDescription('Histórico de 2026');
   });
+  ocultar2026_(c);
   const feito = JSON.parse(p.getProperty('IMPORTADO_2026') || '{}'), novo = {};
   // [aba, linhas, colunas, colunas de data, coluna com fórmula (fica vazia)]
   [['Receitas', d.receitas, 13, [7, 10], 11], ['Receitas Peças', d.receitasPecas, 9, [5], 7], ['Investimentos', d.investimentos, 7, [3], 4]].forEach(function (x) {
@@ -458,6 +496,7 @@ function criarControle_(idSaidas) {
   [8, 11].forEach(function (c) { rec.getRange(L0, c, q, 1).setNumberFormat(DATA).setDataValidation(regraData_()); });
   rec.getRange('N4').setFormula(colunaAno_('K', 'H'));
   rec.getRange(4, 1, n - 3, 14).createFilter();
+  anoReceitas_(rec);
 
   const inv = ss.getSheetByName('Investimentos');
   garantirLinhas_(inv, LINHAS_INVESTIMENTOS);
@@ -506,7 +545,9 @@ function espelhar_(aba, idSaidas, origem, colunas, titulo) {
 }
 
 function aoEditarControle(e) {
-  if (e.range.getSheet().getName() !== 'Cadastro') return;
+  const nome = e.range.getSheet().getName();
+  if (nome === 'Receitas' && e.range.getA1Notation() === 'F2') return filtrarAno_(e.range.getSheet());
+  if (nome !== 'Cadastro') return;
   const p = PropertiesService.getScriptProperties(), ss = e.source, cad = lerCadastro_(ss);
   const trava = LockService.getScriptLock();
   trava.waitLock(30000);
@@ -575,7 +616,7 @@ function criarVendedores_() {
   cabecalho_(l, 'LISTAS DO FORMULÁRIO', 'Só as atividades com "Sim" contam para a meta de contatos. Não mude os nomes Visita, Proposta e Venda fechada.',
     [['Atividade', 180], ['Conta como contato', 160], ['Resultado', 180]]);
   const at = [['Ligação', 'Sim'], ['WhatsApp', 'Sim'], ['Visita', 'Sim'], ['Atendimento na loja', 'Sim'], ['Proposta', 'Não'], ['Venda fechada', 'Não']];
-  const re = ['Em negociação', 'Retornar depois', 'Sem interesse', 'Não atendeu', 'Concluído', ''];
+  const re = ['Em negociação', 'Sem interesse', 'Concluído', '', '', ''];
   l.getRange(L0, 1, 6, 3).setValues(at.map(function (a, i) { return [a[0], a[1], re[i]]; }));
 
   criarAcesso_(ss, 'SENHA DO PAINEL', 'select-');
