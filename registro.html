@@ -14,7 +14,6 @@
   <form class="cartao porta" id="entrada">
     <h1>Registro de atividades</h1>
     <label id="lvend">Vendedor<select name="vendedor" required><option value="">Carregando...</option></select></label>
-    <label>PIN<input name="pin" inputmode="numeric" autocomplete="off" type="password" required></label>
     <p class="erro" role="alert"></p><button class="bt">Entrar</button>
   </form>
   <div id="app" hidden style="display:grid;gap:24px">
@@ -45,10 +44,10 @@ const f = $("#novo"), ent = $("#entrada");
 function fichas(nome, itens, obrig) { return itens.map(i => `<label><input type="radio" name="${nome}" value="${esc(i)}" ${obrig ? "required" : ""}><span>${esc(i)}</span></label>`).join(""); }
 function numero(t) { t = t.trim().replace(/[R$\s]/g, ""); if (!t) return 0; if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ""); return Number(t); }
 
-async function entrar(v, pin) {
-  eu = await api("entrar", { vendedor: v, pin }); acesso = { vendedor: v, pin };
+async function entrar(v) {
+  eu = await api("entrar", { vendedor: v }); acesso = { vendedor: v };
   guardar.por("select-vendedor", acesso);
-  ent.hidden = true; $("#app").hidden = false; $("#sair").hidden = false; $("#quem").textContent = eu.nome;
+  ent.hidden = true; $("#app").hidden = false; $("#sair").hidden = !!window.VENDEDOR_FIXO; $("#quem").textContent = eu.nome;
   $("#atividades").innerHTML = fichas("atividade", eu.atividades.map(a => a.nome), true);
   $("#resultados").innerHTML = fichas("resultado", eu.resultados);
   f.data.value = f.data.max = iso(hoje()); idAtual = novoId(); $("#teste").hidden = iso(hoje()) >= "2027-01-01"; mostrar();
@@ -84,15 +83,16 @@ $("#lista").addEventListener("click", async e => {
 });
 ent.addEventListener("submit", async e => {
   e.preventDefault(); const b = $("button", ent), m = $(".erro", ent); b.disabled = true; m.textContent = "";
-  try { await entrar(ent.vendedor.value, ent.pin.value); } catch (x) { m.textContent = x.message; } b.disabled = false;
+  try { await entrar(ent.vendedor.value); } catch (x) { m.textContent = x.message; } b.disabled = false;
 });
 $("#sair").onclick = () => { guardar.por("select-vendedor", null); location.reload(); };
 (async () => {
   const FIXO = window.VENDEDOR_FIXO;
   if (FIXO) { $("#entrada h1").textContent = "Registro de atividades: " + FIXO; $("#lvend").hidden = true; ent.vendedor.innerHTML = `<option>${esc(FIXO)}</option>`; document.title = FIXO + " | Registro Select"; }
-  const g0 = guardar.ler("select-vendedor"), g = g0 && (!FIXO || g0.vendedor === FIXO) ? g0 : null;
-  if (FIXO && !g) return ent.pin.focus();
-  if (g) try { return await entrar(g.vendedor, g.pin); } catch (x) { $(".erro", ent).textContent = x.message; }
+  /** Formulário de cada vendedor abre direto, sem PIN. */
+  if (FIXO) { ent.hidden = true; try { return await entrar(FIXO); } catch (x) { ent.hidden = false; $(".erro", ent).textContent = x.message; return; } }
+  const g = guardar.ler("select-vendedor");
+  if (g && g.vendedor) try { return await entrar(g.vendedor); } catch (x) { $(".erro", ent).textContent = x.message; }
   try { const { vendedores } = await api("vendedores"); ent.vendedor.innerHTML = '<option value="">Escolha seu nome</option>' + vendedores.map(v => `<option>${esc(v.nome)}</option>`).join(""); }
   catch (x) { ent.vendedor.innerHTML = '<option value="">Indisponível</option>'; $(".erro", ent).textContent = x.message; }
 })();

@@ -630,8 +630,7 @@ function listas_(ss) {
 function autenticar_(ss, p) {
   const v = equipe_(ss).filter(function (x) { return x.nome === p.vendedor; })[0];
   if (!v) throw erro_('Escolha o vendedor.');
-  conferir_('v:' + v.nome, p.pin, v.pin);
-  return v;
+  return v; // formulários abertos: sem PIN, por decisão da Diretoria
 }
 function lerRegistros_(ss) {
   const d = function (x) { return x instanceof Date ? Utilities.formatDate(x, FUSO, 'yyyy-MM-dd') : ''; };
