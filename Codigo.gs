@@ -134,8 +134,8 @@ function criarSaidas_() {
   const ss = novaPlanilha_('Saídas Select ' + ANO_INICIAL, ['Despesas', 'Loja de Peças', 'Resumo', 'Cadastro']);
   gravarCadastro_(ss.getSheetByName('Cadastro'), CADASTRO_SAIDAS, 'Para criar um item novo, escreva embaixo do tipo. Ele entra na lista e no Resumo sozinho.');
   const tipos = Object.keys(CADASTRO_SAIDAS).filter(function (t) { return t !== PECAS; });
-  montarLancamentos_(ss.getSheetByName('Despesas'), 'DESPESAS / SAÍDAS DE DINHEIRO', tipos, true);
-  montarLancamentos_(ss.getSheetByName('Loja de Peças'), 'LOJA DE PEÇAS / SAÍDAS DE DINHEIRO', [PECAS], false);
+  montarLancamentos_(ss.getSheetByName('Despesas'), 'DESPESAS', tipos, true);
+  montarLancamentos_(ss.getSheetByName('Loja de Peças'), 'LOJA DE PEÇAS', [PECAS], false);
   desenharResumoSaidas_(ss);
   return ss.getId();
 }
@@ -190,7 +190,7 @@ function aplicarDetalhes_(aba, l1, l2, cad) {
 function retirarNumeroEOrigem() {
   const p = PropertiesService.getScriptProperties(), s = SpreadsheetApp.openById(p.getProperty('SAIDAS')), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
   const cad = lerCadastro_(s);
-  [['Despesas', 'DESPESAS / SAÍDAS DE DINHEIRO', true], ['Loja de Peças', 'LOJA DE PEÇAS / SAÍDAS DE DINHEIRO', false]].forEach(function (x) {
+  [['Despesas', 'DESPESAS', true], ['Loja de Peças', 'LOJA DE PEÇAS', false]].forEach(function (x) {
     const aba = s.getSheetByName(x[0]);
     if (aba.getRange('A4').getValue() !== 'Nº') return;
     if (aba.getFilter()) aba.getFilter().remove();
@@ -243,23 +243,47 @@ function ajustarReceitas() {
   l.getRange(L0, 3, n, 1).clearContent();
   if (res.length) l.getRange(L0, 3, res.length, 1).setValues(res.map(function (x) { return [x]; }));
 }
-/** Escolha de ano da aba Receitas (F2), que filtra a coluna Ano. Linhas ainda sem data continuam à vista. */
-function anoReceitas_(rec) {
-  const ano = rec.getRange('F2');
-  rec.getRange('E2').setValue('ANO:').setHorizontalAlignment('right').setFontWeight('bold').setFontColor(VERDE);
+/** Escolha de ano nas abas de receitas: rótulo + lista, que filtra a coluna Ano. Linhas ainda sem data continuam à vista. */
+const FILTRO_ANO = { 'Receitas': { cel: 'C2', col: 14, letra: 'N' }, 'Receitas Peças': { cel: 'E2', col: 10, letra: 'J' } };
+function anoReceitas_(aba) {
+  const f = FILTRO_ANO[aba.getName()], ano = aba.getRange(f.cel);
+  ano.offset(0, -1).setValue('ANO:').setHorizontalAlignment('right').setFontWeight('bold').setFontColor(VERDE);
   ano.setDataValidation(lista_(['Todos'].concat(ANOS.map(String)), true)).setHorizontalAlignment('center').setFontWeight('bold').setBackground('#fdeee5');
   if (ano.getValue() === '') ano.setValue(ANO_INICIAL);
   ano.setNote('Troque o ano para ver só as receitas daquele ano. "Todos" mostra tudo.');
-  filtrarAno_(rec);
+  filtrarAno_(aba);
 }
-function filtrarAno_(rec) {
-  let f = rec.getFilter();
-  if (!f) f = rec.getRange(4, 1, rec.getMaxRows() - 3, 14).createFilter();
-  const v = String(rec.getRange('F2').getValue());
-  if (v === 'Todos' || v === '') f.removeColumnFilterCriteria(14);
-  else f.setColumnFilterCriteria(14, SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied('=OR($N5="";$N5=' + Number(v) + ')').build());
+function filtrarAno_(aba) {
+  const c = FILTRO_ANO[aba.getName()];
+  let f = aba.getFilter();
+  if (!f) f = aba.getRange(4, 1, aba.getMaxRows() - 3, c.col).createFilter();
+  const v = String(aba.getRange(c.cel).getValue());
+  if (v === 'Todos' || v === '') f.removeColumnFilterCriteria(c.col);
+  else f.setColumnFilterCriteria(c.col, SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied('=OR($' + c.letra + '5="";$' + c.letra + '5=' + Number(v) + ')').build());
 }
 function ocultar2026_(c) { ['Despesas 2026', 'Despesas Peças 2026'].forEach(function (n) { const a = c.getSheetByName(n); if (a && !a.isSheetHidden()) a.hideSheet(); }); }
+
+/** Ajustes de 26/12 (tarde): títulos, ano do Resumo em D2, ano das receitas em C2/E2 e abas auxiliares ocultas. */
+function ajustarTitulos() {
+  const p = PropertiesService.getScriptProperties(), sa = SpreadsheetApp.openById(p.getProperty('SAIDAS')), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
+  sa.getSheetByName('Despesas').getRange('A2').setValue('DESPESAS');
+  sa.getSheetByName('Loja de Peças').getRange('A2').setValue('LOJA DE PEÇAS');
+  esconder_(sa, ['Cadastro']);
+  [['Despesas', 'DESPESAS'], ['Despesas Peças', 'DESPESAS DA LOJA DE PEÇAS']].forEach(function (x) {
+    const a = c.getSheetByName(x[0]);
+    a.getRange('A2').setValue(x[1]); a.getRange('A3').clearContent();
+  });
+  const rec = c.getSheetByName('Receitas');
+  rec.getRange('E2:F2').clearContent().clearDataValidations().clearNote().setBackground(null).setFontWeight('normal');
+  rec.getRange('A3').clearContent();
+  anoReceitas_(rec);
+  anoReceitas_(c.getSheetByName('Receitas Peças'));
+  const res = c.getSheetByName('Resumo');
+  if (res.getRange('D2').getValue() === '') res.getRange('D2').setValue(Number(res.getRange('C3').getValue()) || ANO_INICIAL);
+  desenharResumoControle_(c, lerCadastro_(sa));
+  esconder_(c, ['Cadastro', 'Acesso']);
+}
+function esconder_(ss, nomes) { nomes.forEach(function (n) { const a = ss.getSheetByName(n); if (a && !a.isSheetHidden()) a.hideSheet(); }); }
 
 /**
  * Traz os dados de 2026 das planilhas antigas para o Controle. Os dados vêm de um arquivo temporário
@@ -361,9 +385,11 @@ function atualizarResumos() {
   desenharResumoControle_(SpreadsheetApp.openById(p.getProperty('CONTROLE')), lerCadastro_(s));
 }
 
+/** Célula do ano no Resumo: C3 na Saídas, D2 no Controle Financeiro. */
+let CEL_ANO = '$C$3';
 function periodo_(aba, col, m) {
   const r = "'" + aba + "'!$" + col + '$5:$' + col;
-  return r + ';">="&DATE($C$3;' + m + ';1);' + r + ';"<"&DATE($C$3;' + (m + 1) + ';1)';
+  return r + ';">="&DATE(' + CEL_ANO + ';' + m + ';1);' + r + ';"<"&DATE(' + CEL_ANO + ';' + (m + 1) + ';1)';
 }
 /** soma_('Despesas','B','G', m, [['D','$B8']]) */
 function soma_(aba, valor, data, m, filtros) {
@@ -399,15 +425,18 @@ function semClassificar_(aba, itens, total) {
 }
 function colMes_(m) { return String.fromCharCode(66 + m); } // 1 -> C ... 12 -> N, 13 -> O
 
-function desenharResumo_(aba, titulo, linhas, semData) {
-  const anoAtual = Number(aba.getRange('C3').getValue()) || ANO_INICIAL;
+function desenharResumo_(aba, titulo, linhas, semData, celAno) {
+  celAno = celAno || 'C3';
+  CEL_ANO = '$' + celAno[0] + '$' + celAno.slice(1);
+  const anoAtual = Number(aba.getRange(celAno).getValue()) || Number(aba.getRange('C3').getValue()) || ANO_INICIAL;
   aba.clear();
   aba.clearConditionalFormatRules();
   aba.setHiddenGridlines(true);
   garantirLinhas_(aba, linhas.length + 12);
   aba.getRange('B2').setValue(titulo).setFontSize(14).setFontWeight('bold').setFontColor(VERDE);
-  aba.getRange('B3').setValue('ANO:').setFontWeight('bold').setHorizontalAlignment('right');
-  aba.getRange('C3').setDataValidation(lista_(ANOS.map(String), true)).setValue(anoAtual).setNumberFormat('0').setFontWeight('bold').setBackground('#fff3e0').setHorizontalAlignment('center');
+  const rotulo = aba.getRange(celAno).offset(0, -1);
+  rotulo.setValue('ANO:').setFontWeight('bold').setHorizontalAlignment('right');
+  aba.getRange(celAno).setDataValidation(lista_(ANOS.map(String), true)).setValue(anoAtual).setNumberFormat('0').setFontWeight('bold').setBackground('#fff3e0').setHorizontalAlignment('center');
   aba.getRange(5, 2, 1, 14).setValues([['RESUMO POR MÊS'].concat(MESES, ['TOTAL'])])
     .setBackground(VERDE).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
   const pos = { _grupos: [] };
@@ -441,14 +470,14 @@ function desenharResumo_(aba, titulo, linhas, semData) {
     const r0 = regras[0].getRow();
     aba.setConditionalFormatRules([
       SpreadsheetApp.newConditionalFormatRule()
-        .whenFormulaSatisfied('=AND(E' + r0 + '=0;D' + r0 + '>0;C' + r0 + '>0;DATE($C$3;COLUMN()-2;1)<=TODAY())')
+        .whenFormulaSatisfied('=AND(E' + r0 + '=0;D' + r0 + '>0;C' + r0 + '>0;DATE(' + CEL_ANO + ';COLUMN()-2;1)<=TODAY())')
         .setBackground('#ffd9b8').setRanges(regras).build()
     ]);
   }
   const rf = 6 + n + 1;
   aba.getRange(rf, 2).setValue('Lançamentos sem data (fora dos meses)');
   aba.getRange(rf, 3).setFormula(semData).setNumberFormat(MOEDA);
-  aba.getRange(rf + 2, 2).setValue('Troque o ano na célula C3 para ver outro ano.').setFontColor('#666666').setFontStyle('italic');
+  aba.getRange(rf + 2, 2).setValue('Troque o ano na célula ' + celAno + ' para ver outro ano.').setFontColor('#666666').setFontStyle('italic');
   aba.getRange(rf + 1, 2).setValue('Quadro laranja: conta lançada nos dois meses anteriores e zerada neste mês. Confira se falta pagar ou lançar.')
     .setFontColor('#666666').setFontStyle('italic');
   aba.setColumnWidth(2, 290);
@@ -485,7 +514,7 @@ function criarControle_(idSaidas) {
 
   const rec = ss.getSheetByName('Receitas');
   garantirLinhas_(rec, n);
-  cabecalho_(rec, 'RECEITAS', 'O Resumo soma a coluna "Valor na conta" das receitas com status Recebido, no mês da Data Pgto.', [
+  cabecalho_(rec, 'RECEITAS', '', [
     ['Custo', 110], ['Vendido', 110], ['Lucro', 110], ['Valor na conta', 120], ['Origem da Receita', 160], ['Comprador', 200], ['Máquinas', 200],
     ['Data Venda', 100], ['Tipo Venda', 100], ['Status', 100], ['Data Pgto', 100], ['Mês', 95], ['Vencimento Parcelas', 220], ['Ano', 70]]);
   rec.getRange('L4').setFormula(colunaMes_('K'));
@@ -519,6 +548,7 @@ function criarControle_(idSaidas) {
   rp.getRange(L0, 7, q, 1).setDataValidation(lista_(S, true));
   rp.getRange('J4').setFormula(colunaAno_('F'));
   rp.getRange(4, 1, n - 3, 10).createFilter();
+  anoReceitas_(rp);
   rp.getRange('K4').setValue('ESTOQUE R$').setBackground(VERDE).setFontColor('#ffffff').setFontWeight('bold');
   rp.getRange('K5').setNumberFormat('#,##0.00').setBackground('#fff3e0');
 
@@ -529,15 +559,15 @@ function criarControle_(idSaidas) {
 }
 
 function espelharSaidas_(ss, idSaidas) {
-  espelhar_(ss.getSheetByName('Despesas'), idSaidas, 'Despesas', 9, 'DESPESAS (vem da planilha da Mafalda)');
-  espelhar_(ss.getSheetByName('Despesas Peças'), idSaidas, 'Loja de Peças', 8, 'DESPESAS DA LOJA DE PEÇAS (vem da planilha da Mafalda)');
+  espelhar_(ss.getSheetByName('Despesas'), idSaidas, 'Despesas', 9, 'DESPESAS');
+  espelhar_(ss.getSheetByName('Despesas Peças'), idSaidas, 'Loja de Peças', 8, 'DESPESAS DA LOJA DE PEÇAS');
 }
 function espelhar_(aba, idSaidas, origem, colunas, titulo) {
   aba.clear();
   aba.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (q) { q.remove(); });
   garantirLinhas_(aba, ULTIMA_LINHA);
   const larguras = [110, 160, 220, 90, 100, 110, 95, 380, 240];
-  cabecalho_(aba, titulo, 'Não digite aqui: esta aba é atualizada sozinha.', larguras.slice(0, colunas).map(function (w) { return ['', w]; }));
+  cabecalho_(aba, titulo, '', larguras.slice(0, colunas).map(function (w) { return ['', w]; }));
   aba.getRange('A4').setFormula('=IMPORTRANGE("' + idSaidas + '";"' + origem + '!A4:' + String.fromCharCode(64 + colunas) + '")');
   aba.getRange(L0, 1, ULTIMA_LINHA - L0 + 1, 1).setNumberFormat('#,##0.00');
   aba.getRange(L0, 5, ULTIMA_LINHA - L0 + 1, 1).setNumberFormat(DATA);
@@ -546,7 +576,7 @@ function espelhar_(aba, idSaidas, origem, colunas, titulo) {
 
 function aoEditarControle(e) {
   const nome = e.range.getSheet().getName();
-  if (nome === 'Receitas' && e.range.getA1Notation() === 'F2') return filtrarAno_(e.range.getSheet());
+  if (FILTRO_ANO[nome] && e.range.getA1Notation() === FILTRO_ANO[nome].cel) return filtrarAno_(e.range.getSheet());
   if (nome !== 'Cadastro') return;
   const p = PropertiesService.getScriptProperties(), ss = e.source, cad = lerCadastro_(ss);
   const trava = LockService.getScriptLock();
@@ -594,7 +624,7 @@ function desenharResumoControle_(ss, cadSaidas) {
     })
   );
   desenharResumo_(ss.getSheetByName('Resumo'), 'CONTROLE FINANCEIRO', linhas,
-    semData_(['Despesas', 'Despesas Peças'].concat([hist('Despesas'), hist('Despesas Peças')].filter(Boolean))));
+    semData_(['Despesas', 'Despesas Peças'].concat([hist('Despesas'), hist('Despesas Peças')].filter(Boolean))), 'D2');
 }
 
 /* ------------------------------------------------------------------ 3. Vendedores */
@@ -770,7 +800,22 @@ function apiFinanceiro_(p) {
   const v = ss.getSheetByName('Resumo').getDataRange().getValues(), linhas = [];
   for (let i = 5; i < v.length && v[i][1]; i++) linhas.push({ id: String(v[i][0]), nome: String(v[i][1]), valores: v[i].slice(2, 15) });
   const falhou = linhas.some(function (l) { return l.valores.some(function (x) { return typeof x !== 'number'; }); });
-  return { ano: v[2][2], linhas: falhou ? [] : linhas, aviso: falhou ? 'Abra o Controle Financeiro, aba Despesas, e clique em Permitir acesso.' : '' };
+  const ano = Number(v[1][3]) || Number(v[2][2]) || ANO_INICIAL;
+  return { ano: ano, linhas: falhou ? [] : linhas, vendas: vendas_(ss, ano), aviso: falhou ? 'Abra o Controle Financeiro, aba Despesas, e clique em Permitir acesso.' : '' };
+}
+/** Máquinas vendidas no ano: receitas de venda (fora investidor, resgate, chamada de capital e outros), uma por comprador, máquina e data de venda. */
+const NAO_VENDA = ['Investidor', 'Resgate Aplicação', 'Chamada de capital', 'Outros', ''];
+function vendas_(ss, ano) {
+  const v = linhas_(ss.getSheetByName('Receitas'), 11), visto = {}, r = [];
+  v.forEach(function (l) {
+    const d = l[7] instanceof Date ? l[7] : null, origem = String(l[4]).trim();
+    if (!d || d.getFullYear() !== ano || NAO_VENDA.indexOf(origem) >= 0 || l[9] === 'Indefinido') return;
+    const k = [String(l[5]).trim().toLowerCase(), String(l[6]).trim().toLowerCase(), d.getTime()].join('|');
+    if (visto[k] !== undefined) { r[visto[k]].valor += Number(l[3]) || 0; return; }
+    visto[k] = r.length;
+    r.push({ mes: d.getMonth(), data: Utilities.formatDate(d, FUSO, 'yyyy-MM-dd'), origem: origem, comprador: String(l[5]), maquina: String(l[6]), valor: Number(l[3]) || 0, vendido: Number(l[1]) || 0 });
+  });
+  return r;
 }
 
 /** Cria a aba Acesso do Controle, com a senha do site do financeiro. Não troca uma senha que já existe. */
