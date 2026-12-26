@@ -6,14 +6,14 @@
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=6">
 </head>
 <body class="form">
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas"><div class="fim"><span id="quem" class="mudo"></span><button class="bt leve" id="sair" hidden>Sair</button></div></div></header>
 <main>
   <form class="cartao porta" id="entrada">
     <h1>Registro de atividades</h1>
-    <label>Vendedor<select name="vendedor" required><option value="">Carregando...</option></select></label>
+    <label id="lvend">Vendedor<select name="vendedor" required><option value="">Carregando...</option></select></label>
     <label>PIN<input name="pin" inputmode="numeric" autocomplete="off" type="password" required></label>
     <p class="erro" role="alert"></p><button class="bt">Entrar</button>
   </form>
@@ -35,7 +35,8 @@
     <section class="cartao"><h2>Sua semana</h2><ul class="lista" id="lista"></ul></section>
   </div>
 </main>
-<script src="config.js?v=5"></script><script src="comum.js?v=5"></script>
+<script>window.VENDEDOR_FIXO = window.VENDEDOR_FIXO || "";</script>
+<script src="config.js?v=6"></script><script src="comum.js?v=6"></script>
 <script>
 let eu, acesso, idAtual;
 const novoId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
@@ -87,7 +88,10 @@ ent.addEventListener("submit", async e => {
 });
 $("#sair").onclick = () => { guardar.por("select-vendedor", null); location.reload(); };
 (async () => {
-  const g = guardar.ler("select-vendedor");
+  const FIXO = window.VENDEDOR_FIXO;
+  if (FIXO) { $("#entrada h1").textContent = "Registro de atividades: " + FIXO; $("#lvend").hidden = true; ent.vendedor.innerHTML = `<option>${esc(FIXO)}</option>`; document.title = FIXO + " | Registro Select"; }
+  const g0 = guardar.ler("select-vendedor"), g = g0 && (!FIXO || g0.vendedor === FIXO) ? g0 : null;
+  if (FIXO && !g) return ent.pin.focus();
   if (g) try { return await entrar(g.vendedor, g.pin); } catch (x) { $(".erro", ent).textContent = x.message; }
   try { const { vendedores } = await api("vendedores"); ent.vendedor.innerHTML = '<option value="">Escolha seu nome</option>' + vendedores.map(v => `<option>${esc(v.nome)}</option>`).join(""); }
   catch (x) { ent.vendedor.innerHTML = '<option value="">Indisponível</option>'; $(".erro", ent).textContent = x.message; }

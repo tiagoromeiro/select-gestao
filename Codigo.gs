@@ -10,6 +10,8 @@
 const ANO_INICIAL = 2027;
 const FUSO = 'America/Sao_Paulo';
 const ULTIMA_LINHA = 1500; // limite das abas de despesas
+const LINHAS_INVESTIMENTOS = 100;
+const ANOS = [2026, 2027, 2028, 2029, 2030];
 const L0 = 5; // primeira linha de lançamento em todas as abas (cabeçalho na linha 4)
 const VERDE = '#37634c', VERDE_CLARO = '#e3ede7', LARANJA = '#de5c28', CINZA = '#f3f5f3';
 const MOEDA = '#,##0.00;[red]-#,##0.00;"-"';
@@ -95,6 +97,10 @@ function regraData_() {
   return SpreadsheetApp.newDataValidation().requireDate().setHelpText('Digite a data assim: 15/01/2027').setAllowInvalid(false).build();
 }
 /** Coluna calculada, escrita só no cabeçalho: ninguém apaga a fórmula ao lançar ou ordenar. */
+function colunaAno_(ref, alt) {
+  const c = ref + '4:' + ref, a = alt ? alt + '4:' + alt : null;
+  return '=ARRAYFORMULA(IF(ROW(' + c + ')=4;"Ano";IF(ISNUMBER(' + c + ');YEAR(' + c + ')' + (a ? ';IF(ISNUMBER(' + a + ');YEAR(' + a + ');"")' : ';""') + ')))';
+}
 function colunaMes_(ref) { return '=ARRAYFORMULA(IF(ROW(' + ref + '4:' + ref + ')=4;"Mês";IF(ISNUMBER(' + ref + '4:' + ref + ');TEXT(' + ref + '4:' + ref + ';"mmmm");"")))'; }
 
 function gravarCadastro_(aba, cadastro, aviso) {
@@ -199,6 +205,72 @@ function retirarNumeroEOrigem() {
   desenharResumoSaidas_(s);
   desenharResumoControle_(c, cad);
 }
+/** Ajustes do Controle já criado: coluna Ano nas receitas, investimentos até a linha 100, ano escolhível no Resumo. */
+function ajustarControle() {
+  const p = PropertiesService.getScriptProperties(), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
+  [['Receitas', 'N', 14, colunaAno_('K', 'H')], ['Receitas Peças', 'J', 10, colunaAno_('F')]].forEach(function (x) {
+    const aba = c.getSheetByName(x[0]);
+    if (aba.getRange(x[1] + '4').getValue() === 'Ano') return;
+    if (aba.getFilter()) aba.getFilter().remove();
+    aba.getRange(x[1] + '4').setFormula(x[3]).setBackground(VERDE).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
+    aba.setColumnWidth(x[2], 70);
+    aba.getRange(4, 1, aba.getMaxRows() - 3, x[2]).createFilter();
+  });
+  const inv = c.getSheetByName('Investimentos'), sobra = inv.getMaxRows() - LINHAS_INVESTIMENTOS;
+  if (sobra > 0) {
+    if (inv.getRange(LINHAS_INVESTIMENTOS + 1, 1, sobra, 7).getValues().some(function (l) { return l.some(function (x) { return x !== ''; }); })) throw new Error('Há investimentos abaixo da linha ' + LINHAS_INVESTIMENTOS);
+    inv.deleteRows(LINHAS_INVESTIMENTOS + 1, sobra);
+  }
+  desenharResumoControle_(c, lerCadastro_(SpreadsheetApp.openById(p.getProperty('SAIDAS'))));
+}
+
+/**
+ * Traz os dados de 2026 das planilhas antigas para o Controle. Os dados vêm de um arquivo temporário
+ * (Dados2026.gs, com DADOS_2026) que não vai para o GitHub. Pode ser executada de novo com dados mais novos:
+ * ela troca o que trouxe da vez anterior.
+ */
+function importar2026() {
+  const p = PropertiesService.getScriptProperties(), c = SpreadsheetApp.openById(p.getProperty('CONTROLE')), d = DADOS_2026;
+  const data = function (x) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x || ''); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : x; };
+  const conv = function (l, cols) { return l.map(function (r) { return r.map(function (v, i) { return cols.indexOf(i) >= 0 ? data(v) : v; }); }); };
+  const larg = [110, 160, 220, 90, 100, 110, 95, 380, 240], nomes = ['Valor R$', 'Tipo de Gasto', 'Detalhamento', 'Forma', 'Data', 'NF', 'Mês', 'Observação', 'Despesa'];
+  [['Despesas 2026', d.despesas, 9, 'DESPESAS DE 2026 (planilha antiga da Mafalda)'], ['Despesas Peças 2026', d.pecas, 8, 'DESPESAS DA LOJA DE PEÇAS DE 2026 (planilha antiga)']].forEach(function (x) {
+    let aba = c.getSheetByName(x[0]);
+    if (aba) { aba.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (q) { q.remove(); }); aba.clear(); }
+    else aba = c.insertSheet(x[0], c.getSheets().length);
+    garantirLinhas_(aba, Math.max(x[1].length + L0 + 5, 50));
+    cabecalho_(aba, x[3], 'Histórico. O Resumo soma esta aba quando o ano escolhido é 2026.', nomes.slice(0, x[2]).map(function (n, i) { return [n, larg[i]]; }));
+    if (x[1].length) aba.getRange(L0, 1, x[1].length, x[2]).setValues(conv(x[1], [4]).map(function (l) { l[6] = ''; return l; }));
+    aba.getRange('G4').setFormula(colunaMes_('E'));
+    aba.getRange(L0, 1, aba.getMaxRows() - L0 + 1, 1).setNumberFormat('#,##0.00');
+    aba.getRange(L0, 5, aba.getMaxRows() - L0 + 1, 1).setNumberFormat(DATA);
+    aba.protect().setWarningOnly(true).setDescription('Histórico de 2026');
+  });
+  const feito = JSON.parse(p.getProperty('IMPORTADO_2026') || '{}'), novo = {};
+  // [aba, linhas, colunas, colunas de data, coluna com fórmula (fica vazia)]
+  [['Receitas', d.receitas, 13, [7, 10], 11], ['Receitas Peças', d.receitasPecas, 9, [5], 7], ['Investimentos', d.investimentos, 7, [3], 4]].forEach(function (x) {
+    const aba = c.getSheetByName(x[0]), f = x[4];
+    const escrever = function (ini, linhas) {
+      aba.getRange(ini, 1, linhas.length, f).setValues(linhas.map(function (l) { return l.slice(0, f); }));
+      aba.getRange(ini, f + 2, linhas.length, x[2] - f - 1).setValues(linhas.map(function (l) { return l.slice(f + 1); }));
+    };
+    if (feito[x[0]]) escrever(feito[x[0]][0], Array.from({ length: feito[x[0]][1] }, function () { return Array(x[2]).fill(''); }));
+    if (!x[1].length) return;
+    const v = aba.getRange(L0, 1, aba.getMaxRows() - L0 + 1, x[2]).getValues();
+    let ini = 0, run = 0;
+    for (let i = 0; i < v.length; i++) {
+      run = v[i].every(function (z, j) { return j === f || z === ''; }) ? run + 1 : 0;
+      if (run === x[1].length) { ini = L0 + i - run + 1; break; }
+    }
+    if (!ini) throw new Error('Não há linhas livres suficientes em ' + x[0]);
+    escrever(ini, conv(x[1], x[3]).map(function (l) { return l.map(function (z) { return z === null ? '' : z; }); }));
+    novo[x[0]] = [ini, x[1].length];
+  });
+  p.setProperty('IMPORTADO_2026', JSON.stringify(novo));
+  desenharResumoControle_(c, lerCadastro_(SpreadsheetApp.openById(p.getProperty('SAIDAS'))));
+  console.log('2026 importado: ' + JSON.stringify({ despesas: d.despesas.length, pecas: d.pecas.length, linhas: novo }));
+}
+
 /** Corta as abas de despesas na última linha permitida. Não apaga nada se houver lançamento abaixo dela. */
 function limitarLinhas() {
   const p = PropertiesService.getScriptProperties(), s = SpreadsheetApp.openById(p.getProperty('SAIDAS')), c = SpreadsheetApp.openById(p.getProperty('CONTROLE'));
@@ -262,20 +334,22 @@ function soma_(aba, valor, data, m, filtros) {
 }
 
 /** Linhas da seção de despesas: tipo e detalhamentos. */
-function linhasDespesas_(cad) {
+function linhasDespesas_(cad, somar) {
+  somar = somar || soma_;
   const l = [];
   Object.keys(cad).filter(function (t) { return t !== PECAS; }).forEach(function (t) {
     const id = 'TIPO:' + t;
-    l.push({ id: id, nome: t, estilo: 'grupo', f: function (m, pos, r) { return soma_('Despesas', 'A', 'E', m, [['B', '$B' + r]]); } });
+    l.push({ id: id, nome: t, estilo: 'grupo', f: function (m, pos, r) { return somar('Despesas', 'A', 'E', m, [['B', '$B' + r]]); } });
     cad[t].forEach(function (i) {
-      l.push({ nome: i, estilo: 'item', f: function (m, pos, r) { return soma_('Despesas', 'A', 'E', m, [['B', '$B$' + pos[id]], ['C', '$B' + r]]); } });
+      l.push({ nome: i, estilo: 'item', f: function (m, pos, r) { return somar('Despesas', 'A', 'E', m, [['B', '$B$' + pos[id]], ['C', '$B' + r]]); } });
     });
   });
   return l;
 }
-function linhasPecas_(cad, aba) {
+function linhasPecas_(cad, aba, somar) {
+  somar = somar || soma_;
   return cad[PECAS].map(function (i) {
-    return { nome: i, estilo: 'item', f: function (m, pos, r) { return soma_(aba, 'A', 'E', m, [['C', '$B' + r]]); } };
+    return { nome: i, estilo: 'item', f: function (m, pos, r) { return somar(aba, 'A', 'E', m, [['C', '$B' + r]]); } };
   });
 }
 function semClassificar_(aba, itens, total) {
@@ -295,7 +369,7 @@ function desenharResumo_(aba, titulo, linhas, semData) {
   garantirLinhas_(aba, linhas.length + 12);
   aba.getRange('B2').setValue(titulo).setFontSize(14).setFontWeight('bold').setFontColor(VERDE);
   aba.getRange('B3').setValue('ANO:').setFontWeight('bold').setHorizontalAlignment('right');
-  aba.getRange('C3').setValue(anoAtual).setNumberFormat('0').setFontWeight('bold').setBackground('#fff3e0').setHorizontalAlignment('center');
+  aba.getRange('C3').setDataValidation(lista_(ANOS.map(String), true)).setValue(anoAtual).setNumberFormat('0').setFontWeight('bold').setBackground('#fff3e0').setHorizontalAlignment('center');
   aba.getRange(5, 2, 1, 14).setValues([['RESUMO POR MÊS'].concat(MESES, ['TOTAL'])])
     .setBackground(VERDE).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
   const pos = { _grupos: [] };
@@ -334,8 +408,9 @@ function desenharResumo_(aba, titulo, linhas, semData) {
     ]);
   }
   const rf = 6 + n + 1;
-  aba.getRange(rf, 2).setValue('Lançamentos sem data ou de outro ano');
+  aba.getRange(rf, 2).setValue('Lançamentos sem data (fora dos meses)');
   aba.getRange(rf, 3).setFormula(semData).setNumberFormat(MOEDA);
+  aba.getRange(rf + 2, 2).setValue('Troque o ano na célula C3 para ver outro ano.').setFontColor('#666666').setFontStyle('italic');
   aba.getRange(rf + 1, 2).setValue('Quadro laranja: conta lançada nos dois meses anteriores e zerada neste mês. Confira se falta pagar ou lançar.')
     .setFontColor('#666666').setFontStyle('italic');
   aba.setColumnWidth(2, 290);
@@ -345,7 +420,10 @@ function desenharResumo_(aba, titulo, linhas, semData) {
   aba.setFrozenColumns(2);
 }
 
-function foraDoAno_(aba, valor, total) { return "SUM('" + aba + "'!$" + valor + '$5:$' + valor + ')-O' + total; }
+/** Valor dos lançamentos sem data válida: eles não entram em nenhum mês. */
+function semData_(abas) {
+  return '=ROUND(' + abas.map(function (a) { const v = "'" + a + "'!$A$5:$A", d = "'" + a + "'!$E$5:$E"; return 'SUM(' + v + ')-SUMIFS(' + v + ';' + d + ';">0")'; }).join('+') + ';2)';
+}
 
 function desenharResumoSaidas_(ss) {
   const cad = lerCadastro_(ss);
@@ -356,9 +434,8 @@ function desenharResumoSaidas_(ss) {
     linhasPecas_(cad, 'Loja de Peças'), [semClassificar_('Loja de Peças', true, 'PECAS')],
     [{ id: 'TOTAL', nome: 'TOTAL GERAL DE SAÍDAS', estilo: 'saldo', f: function (m, p) { const c = colMes_(m); return '=' + c + p.DESPESAS + '+' + c + p.PECAS; } }]
   );
-  const pD = 6, pP = 6 + linhas.findIndex(function (l) { return l.id === 'PECAS'; });
   desenharResumo_(ss.getSheetByName('Resumo'), 'RESUMO DE SAÍDAS', linhas,
-    '=ROUND(' + foraDoAno_('Despesas', 'A', pD) + '+' + foraDoAno_('Loja de Peças', 'A', pP) + ';2)');
+    semData_(['Despesas', 'Loja de Peças']));
 }
 
 /* ------------------------------------------------------------------ 2. Controle Financeiro */
@@ -372,35 +449,37 @@ function criarControle_(idSaidas) {
   garantirLinhas_(rec, n);
   cabecalho_(rec, 'RECEITAS', 'O Resumo soma a coluna "Valor na conta" das receitas com status Recebido, no mês da Data Pgto.', [
     ['Custo', 110], ['Vendido', 110], ['Lucro', 110], ['Valor na conta', 120], ['Origem da Receita', 160], ['Comprador', 200], ['Máquinas', 200],
-    ['Data Venda', 100], ['Tipo Venda', 100], ['Status', 100], ['Data Pgto', 100], ['Mês', 95], ['Vencimento Parcelas', 220]]);
+    ['Data Venda', 100], ['Tipo Venda', 100], ['Status', 100], ['Data Pgto', 100], ['Mês', 95], ['Vencimento Parcelas', 220], ['Ano', 70]]);
   rec.getRange('L4').setFormula(colunaMes_('K'));
   ['A', 'B', 'C', 'D'].forEach(function (c, i) { rec.getRange(L0, i + 1, q, 1).setNumberFormat('#,##0.00').setDataValidation(regraValor_(c + '5')); });
   rec.getRange(L0, 5, q, 1).setDataValidation(lista_(CADASTRO_CONTROLE['Origem da Receita'], false));
   rec.getRange(L0, 9, q, 1).setDataValidation(lista_(['A Vista', 'Parcelado'], true));
   rec.getRange(L0, 10, q, 1).setDataValidation(lista_(S, true));
   [8, 11].forEach(function (c) { rec.getRange(L0, c, q, 1).setNumberFormat(DATA).setDataValidation(regraData_()); });
-  rec.getRange(4, 1, n - 3, 13).createFilter();
+  rec.getRange('N4').setFormula(colunaAno_('K', 'H'));
+  rec.getRange(4, 1, n - 3, 14).createFilter();
 
   const inv = ss.getSheetByName('Investimentos');
-  garantirLinhas_(inv, n);
+  garantirLinhas_(inv, LINHAS_INVESTIMENTOS);
   cabecalho_(inv, 'INVESTIMENTOS / APLICAÇÕES DE DINHEIRO', 'O Mês é automático.', [
     ['Valor R$', 120], ['Tipo de Investimento', 180], ['Retirado de', 120], ['Data', 100], ['Mês', 95], ['Origem', 110], ['Obs', 340]]);
   inv.getRange('E4').setFormula(colunaMes_('D'));
-  inv.getRange(L0, 1, q, 1).setNumberFormat('#,##0.00').setDataValidation(regraValor_('A5'));
-  inv.getRange(L0, 2, q, 1).setDataValidation(lista_(CADASTRO_CONTROLE['Investimentos'], false));
-  inv.getRange(L0, 3, q, 1).setDataValidation(lista_(['Boleto', 'Débito', 'PIX', 'A Vista', 'A Prazo'], false));
-  inv.getRange(L0, 4, q, 1).setNumberFormat(DATA).setDataValidation(regraData_());
-  inv.getRange(L0, 6, q, 1).setDataValidation(lista_(['Caixa', 'Sócios'], false));
+  inv.getRange(L0, 1, LINHAS_INVESTIMENTOS - L0 + 1, 1).setNumberFormat('#,##0.00').setDataValidation(regraValor_('A5'));
+  inv.getRange(L0, 2, LINHAS_INVESTIMENTOS - L0 + 1, 1).setDataValidation(lista_(CADASTRO_CONTROLE['Investimentos'], false));
+  inv.getRange(L0, 3, LINHAS_INVESTIMENTOS - L0 + 1, 1).setDataValidation(lista_(['Boleto', 'Débito', 'PIX', 'A Vista', 'A Prazo'], false));
+  inv.getRange(L0, 4, LINHAS_INVESTIMENTOS - L0 + 1, 1).setNumberFormat(DATA).setDataValidation(regraData_());
+  inv.getRange(L0, 6, LINHAS_INVESTIMENTOS - L0 + 1, 1).setDataValidation(lista_(['Caixa', 'Sócios'], false));
 
   const rp = ss.getSheetByName('Receitas Peças');
   garantirLinhas_(rp, n);
   cabecalho_(rp, 'RECEITAS DA LOJA DE PEÇAS', 'O Resumo soma a coluna "Valor na conta" das vendas com status Recebido.', [
-    ['Custo', 110], ['Vendido', 110], ['Lucro', 110], ['Valor na conta', 120], ['Cliente', 220], ['Data', 100], ['Status', 100], ['Mês', 95], ['Vencimento Parcelas', 220]]);
+    ['Custo', 110], ['Vendido', 110], ['Lucro', 110], ['Valor na conta', 120], ['Cliente', 220], ['Data', 100], ['Status', 100], ['Mês', 95], ['Vencimento Parcelas', 220], ['Ano', 70]]);
   rp.getRange('H4').setFormula(colunaMes_('F'));
   ['A', 'B', 'C', 'D'].forEach(function (c, i) { rp.getRange(L0, i + 1, q, 1).setNumberFormat('#,##0.00').setDataValidation(regraValor_(c + '5')); });
   rp.getRange(L0, 6, q, 1).setNumberFormat(DATA).setDataValidation(regraData_());
   rp.getRange(L0, 7, q, 1).setDataValidation(lista_(S, true));
-  rp.getRange(4, 1, n - 3, 9).createFilter();
+  rp.getRange('J4').setFormula(colunaAno_('F'));
+  rp.getRange(4, 1, n - 3, 10).createFilter();
   rp.getRange('K4').setValue('ESTOQUE R$').setBackground(VERDE).setFontColor('#ffffff').setFontWeight('bold');
   rp.getRange('K5').setNumberFormat('#,##0.00').setBackground('#fff3e0');
 
@@ -441,6 +520,12 @@ function aoEditarControle(e) {
 
 function desenharResumoControle_(ss, cadSaidas) {
   const cad = lerCadastro_(ss);
+  // Despesas de 2026 ficam em abas próprias ('Despesas 2026'); o Resumo soma as duas.
+  const hist = function (aba) { return ss.getSheetByName(aba + ' 2026') ? aba + ' 2026' : null; };
+  const somar = function (aba, valor, data, m, filtros) {
+    const h = hist(aba), f = soma_(aba, valor, data, m, filtros);
+    return h ? f + '+' + soma_(h, valor, data, m, filtros).slice(1) : f;
+  };
   const conta = function (sinal) { // [['+','REC'],['-','DESPESAS']]
     return function (m, p) { const c = colMes_(m); return '=' + sinal.map(function (s) { return s[0] + c + p[s[1]]; }).join('').replace(/^\+/, ''); };
   };
@@ -450,13 +535,13 @@ function desenharResumoControle_(ss, cadSaidas) {
       return { nome: o, estilo: 'item', semAviso: true, f: function (m, p, r) { return soma_('Receitas', 'D', 'K', m, [['J', '"Recebido"'], ['E', '$B' + r]]); } };
     }),
     [{ id: 'PENDENTES', nome: 'Receitas pendentes (fora do total)', estilo: 'info', f: function (m) { return soma_('Receitas', 'D', 'K', m, [['J', '"Pendente"']]); } }],
-    [{ id: 'DESPESAS', nome: 'DESPESAS', estilo: 'titulo', f: function (m) { return soma_('Despesas', 'A', 'E', m); } }],
-    linhasDespesas_(cadSaidas), [semClassificar_('Despesas', false, 'DESPESAS')],
+    [{ id: 'DESPESAS', nome: 'DESPESAS', estilo: 'titulo', f: function (m) { return somar('Despesas', 'A', 'E', m); } }],
+    linhasDespesas_(cadSaidas, somar), [semClassificar_('Despesas', false, 'DESPESAS')],
     [{ id: 'SALDO_MAQUINAS', nome: 'SALDO MÁQUINAS', estilo: 'saldo', f: conta([['+', 'RECEITAS'], ['-', 'DESPESAS']]) }],
     [{ id: 'RECEITAS_PECAS', nome: 'RECEITAS PEÇAS', estilo: 'titulo', f: function (m) { return soma_('Receitas Peças', 'D', 'F', m, [['G', '"Recebido"']]); } }],
     [{ id: 'PENDENTES_PECAS', nome: 'Receitas de peças pendentes (fora do total)', estilo: 'info', f: function (m) { return soma_('Receitas Peças', 'D', 'F', m, [['G', '"Pendente"']]); } }],
-    [{ id: 'PECAS', nome: 'DESPESAS PEÇAS', estilo: 'titulo', f: function (m) { return soma_('Despesas Peças', 'A', 'E', m); } }],
-    linhasPecas_(cadSaidas, 'Despesas Peças'), [semClassificar_('Despesas Peças', true, 'PECAS')],
+    [{ id: 'PECAS', nome: 'DESPESAS PEÇAS', estilo: 'titulo', f: function (m) { return somar('Despesas Peças', 'A', 'E', m); } }],
+    linhasPecas_(cadSaidas, 'Despesas Peças', somar), [semClassificar_('Despesas Peças', true, 'PECAS')],
     [{ id: 'SALDO_PECAS', nome: 'SALDO PEÇAS', estilo: 'saldo', f: conta([['+', 'RECEITAS_PECAS'], ['-', 'PECAS']]) }],
     [{ id: 'SALDO_FINAL', nome: 'SALDO FINAL SELECT (máquinas + peças)', estilo: 'saldo', f: conta([['+', 'SALDO_MAQUINAS'], ['+', 'SALDO_PECAS']]) }],
     [{ id: 'ACUMULADO', nome: 'Saldo acumulado no ano', estilo: 'info',
@@ -467,9 +552,8 @@ function desenharResumoControle_(ss, cadSaidas) {
       return { nome: o, estilo: 'item', semAviso: true, f: function (m, p, r) { return soma_('Investimentos', 'A', 'D', m, [['B', '$B' + r]]); } };
     })
   );
-  const p = function (id) { return 6 + linhas.findIndex(function (l) { return l.id === id; }); };
   desenharResumo_(ss.getSheetByName('Resumo'), 'CONTROLE FINANCEIRO', linhas,
-    '=ROUND(' + foraDoAno_('Despesas', 'A', p('DESPESAS')) + '+' + foraDoAno_('Despesas Peças', 'A', p('PECAS')) + ';2)');
+    semData_(['Despesas', 'Despesas Peças'].concat([hist('Despesas'), hist('Despesas Peças')].filter(Boolean))));
 }
 
 /* ------------------------------------------------------------------ 3. Vendedores */
@@ -620,16 +704,13 @@ function apiExcluir_(p) {
 }
 
 /** Painel aberto, sem senha: só quantidades por vendedor, dia e atividade. Nunca clientes, valores ou observações. */
+/** Painel aberto: contagens e o detalhe dos contatos (cliente, quem fez e tratativa), sem valores. */
 function apiEquipe_() {
-  const ss = abrirVendedores_(), soma = {};
-  lerRegistros_(ss).forEach(function (r) {
-    const k = JSON.stringify([r.vendedor, r.data, r.atividade]);
-    soma[k] = (soma[k] || 0) + 1;
-  });
+  const ss = abrirVendedores_();
   return {
     vendedores: equipe_(ss).map(function (v) { return { nome: v.nome, setor: v.setor, meta: v.meta }; }),
     atividades: listas_(ss).atividades,
-    contagem: Object.keys(soma).map(function (k) { return JSON.parse(k).concat(soma[k]); })
+    registros: lerRegistros_(ss).map(function (r) { return { vendedor: r.vendedor, data: r.data, atividade: r.atividade, cliente: r.cliente, cidade: r.cidade, interesse: r.interesse, resultado: r.resultado, proximo: r.proximo, obs: r.obs }; })
   };
 }
 
