@@ -6,7 +6,7 @@
 <link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="app.css?v=8">
 </head>
 <body>
 <header class="topo"><div><img src="logo.png" alt="Select Máquinas Agrícolas">
@@ -27,7 +27,7 @@
   </div>
 </main>
 <dialog id="dmes" aria-labelledby="dtit"><div class="tit"><h2 id="dtit"></h2><button class="bt leve" id="dfechar">Fechar</button></div><div id="dcorpo"></div></dialog>
-<script src="config.js?v=7"></script><script src="comum.js?v=7"></script>
+<script src="config.js?v=8"></script><script src="comum.js?v=8"></script>
 <script>
 let D, senha = null, aberto = true, modo = "semana", ref = hoje(), limite = 25, conta;
 /** O painel conta a partir de janeiro de 2027. Antes disso, abre na primeira semana cheia. */
@@ -51,8 +51,8 @@ const contatos = rs => rs.filter(r => conta.has(r.atividade)).length;
 const quantos = (rs, a) => rs.filter(r => r.atividade === a).length;
 const nomeMes = d => { const s = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); return s[0].toUpperCase() + s.slice(1); };
 const rotulo = ([a, b], m = modo) => m === "semana" ? `${brCurto(a)} a ${b.toLocaleDateString("pt-BR")}` : m === "ano" ? String(a.getFullYear()) : nomeMes(a);
-/** Meta de vendas: 2 por mês para cada vendedor (24 no ano). Na visão semana, vale o mês da semana. */
-const VENDAS_MES = 2;
+/** Meta de vendas da Select: 3 por mês somando a equipe (36 no ano). Na visão semana, vale o mês da semana. */
+const VENDAS_MES = 3;
 const faixaVendas = p => modo === "ano" ? p : mesDe(p[0].getFullYear(), p[0].getMonth());
 const metaVendas = p => modo === "ano" ? VENDAS_MES * 12 : VENDAS_MES;
 const pct = (n, m) => m ? Math.round(n / m * 100) : 0;
@@ -63,12 +63,12 @@ function cartaoVendedor(v, p, rs) {
   const hist = modo === "ano" ? NOMES.map((_, i) => { const q = mesDe(ref.getFullYear(), i); return { q, n: contatos(entre(q).filter(r => r.vendedor === v.nome)), m: metaMes(v, q) }; })
     : [...Array(N)].map((_, i) => { const q = faixa(modo, mover(ref, i - N + 1)); return { q, n: contatos(entre(q).filter(r => r.vendedor === v.nome)), m: meta(v, q) }; }).filter(h => iso(h.q[1]) >= INICIO);
   const mh = modo === "ano" ? Math.max(...hist.map(h => h.m)) : m;
-  const pv = faixaVendas(p), vd = quantos(entre(pv).filter(r => r.vendedor === v.nome), "Venda fechada"), mv = metaVendas(p), qv = pct(vd, mv);
+  const pv = faixaVendas(p), vd = quantos(entre(pv).filter(r => r.vendedor === v.nome), "Venda fechada"), ve = quantos(entre(pv), "Venda fechada"), mv = metaVendas(p), qv = pct(ve, mv);
   const max = Math.max(mh, ...hist.map(h => h.n), 1) * 1.08, ult = D.registros.filter(r => r.vendedor === v.nome).reduce((s, r) => r.data > s ? r.data : s, "");
   const sit = iso(p[0]) > iso(hoje()) ? `Começa em ${br(iso(p[0]))}.` : n >= m ? "Meta batida." : atual ? `Faltam ${m - n} para a meta.` : `Ficou ${m - n} abaixo da meta.`;
   return `<article class="cartao vend"><header><h2>${esc(v.nome)}</h2><span class="mudo">${esc(v.setor)}</span></header>
   <div><p class="feito">${n} <small>de ${m} contatos</small></p><div class="barra" style="margin:12px 0 6px"><i style="width:${m ? Math.min(100, n / m * 100) : 0}%"></i></div><p class="mudo">${sit}</p></div>
-  <div class="vmeta"><p><b>${qv}%</b> da meta de vendas ${modo === "ano" ? "do ano" : "do mês"}</p><div class="barra"><i style="width:${Math.min(100, qv)}%"></i></div><p class="mudo">${vd} de ${mv} vendas${modo === "semana" ? ` em ${nomeMes(pv[0]).toLowerCase()}` : ""}</p></div>
+  <div class="vmeta"><p><b>${vd}</b> ${vd === 1 ? "venda" : "vendas"} ${modo === "ano" ? "no ano" : modo === "semana" ? `em ${nomeMes(pv[0]).toLowerCase()}` : "no mês"}</p><div class="barra"><i style="width:${Math.min(100, qv)}%"></i></div><p class="mudo">Meta da Select: ${ve} de ${mv} vendas (${qv}%)</p></div>
   <dl>${D.atividades.map(a => `<dt>${esc(a.nome)}</dt><dd>${quantos(meus, a.nome)}</dd>`).join("")}</dl>
   <div><div class="graf">${hist.map((h, i) => `<button type="button" class="col ${i === hist.length - 1 ? "sel" : ""}" aria-label="${rotulo(h.q, gm)}: ${h.n} contatos"><i style="height:${h.n / max * 100}%"></i><span>${rotulo(h.q, gm)}: ${h.n}</span></button>`).join("")}<div class="meta" style="bottom:${mh / max * 100}%"></div></div>
   <div class="leg"><span>Contatos por ${modo === "semana" ? "semana" : "mês"}</span><span>Tracejado: meta ${mh}${modo === "ano" ? " por mês" : ""}</span></div></div>
@@ -78,7 +78,7 @@ function desenhar() {
   const p = faixa(), rs = entre(p), v$ = rs.filter(r => r.atividade === "Venda fechada");
   $("#periodo").textContent = rotulo(p); $("#prox").disabled = iso(p[1]) >= iso(base()); $("#ant").disabled = iso(p[0]) <= INICIO;
   const tm = D.vendedores.reduce((s, v) => s + meta(v, p), 0);
-  $("#numeros").innerHTML = [["Contatos da equipe", `${contatos(rs)} de ${tm}`], ["Visitas", quantos(rs, "Visita")], ["Propostas", quantos(rs, "Proposta")], [modo === "ano" ? "Vendas do ano" : "Vendas do mês", `${quantos(entre(faixaVendas(p)), "Venda fechada")} de ${metaVendas(p) * D.vendedores.length} (${pct(quantos(entre(faixaVendas(p)), "Venda fechada"), metaVendas(p) * D.vendedores.length)}%)`], ...(aberto ? [] : [["Valor vendido", reais(v$.reduce((s, r) => s + r.valor, 0))]])].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
+  $("#numeros").innerHTML = [["Contatos da equipe", `${contatos(rs)} de ${tm}`], ["Visitas", quantos(rs, "Visita")], ["Propostas", quantos(rs, "Proposta")], [modo === "ano" ? "Vendas do ano" : "Vendas do mês", `${quantos(entre(faixaVendas(p)), "Venda fechada")} de ${metaVendas(p)} (${pct(quantos(entre(faixaVendas(p)), "Venda fechada"), metaVendas(p))}%)`], ...(aberto ? [] : [["Valor vendido", reais(v$.reduce((s, r) => s + r.valor, 0))]])].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
   $("#equipe").innerHTML = D.vendedores.map(v => cartaoVendedor(v, p, rs)).join("");
   if (!aberto) tabela();
   quadro();
